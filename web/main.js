@@ -17,18 +17,25 @@ const infl=async u=>new Uint8Array(await new Response((await fetch(u)).body.pipe
 (async()=>{ try{ const [{Te2rb},fxm]=await Promise.all([import('./te2rb.js'),import('./te2rbfx.js')]);
   const [d,tex,fx]=await Promise.all([fetch('assets/te2rb.json').then(r=>r.json()),fetch('assets/te2rb_tex.bin').then(r=>r.arrayBuffer()),infl('assets/te2rb_fx.bin')]);
   T2=new Te2rb(d,new Uint8Array(tex)); FX2=fxm.parseFx(fx); S2=fxm; }catch(e){ console.warn('te2rb port unavailable, golden frames used',e); } })();
+// Part 3 (56.2-75.2 s) in JS (part3.js): same 0x36250 engine + procedural camera/deform replayed from the music events; frame k = 56.2+0.2k, bit-exact against the original's frames.
+let P3=null; const buf3=new Uint8ClampedArray(PW*PH*4), id3=new ImageData(buf3,PW,PH), surf3=new Uint32Array(PW*PH);
+(async()=>{ try{ const m=await import('./part3.js'); const [d,fx]=await Promise.all([fetch('assets/part3.json').then(r=>r.json()),infl('assets/part3_fx.bin')]); P3=new m.Part3(d,m.parseFx(fx)); P3.m=m; }catch(e){ console.warn('part3 port unavailable, golden frames used',e); } })();
+function renderPart3(t){ const k=Math.max(0,Math.min(95,Math.floor((t-56.2)/0.2+1e-9))); if(k===lastK3) return; lastK3=k; P3.render(k,surf3);
+  for(let i=0;i<surf3.length;i++){ const p=surf3[i]; buf3[4*i]=p>>>16; buf3[4*i+1]=p>>>8; buf3[4*i+2]=p; buf3[4*i+3]=255; } }
+let lastK3=-1;
 let lastRt=-1;
 function renderTe2rb(t){
   // the render target is never cleared by the original (stale pixels in rare dome cracks): forward steps reuse the previous frame, otherwise warm up one frame earlier
   if(!(t>lastRt&&t-lastRt<0.5)){ const tp=Math.max(26.5,t-0.04); surf2.fill(0); T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp)); }
   lastRt=t; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t));
   for(let i=0;i<surf2.length;i++){ const p=surf2[i]; buf2[4*i]=p>>>16; buf2[4*i+1]=p>>>8; buf2[4*i+2]=p; buf2[4*i+3]=255; } }
-js.onchange=()=>{ shown=-1; };
+js.onchange=()=>{ shown=-1; lastK3=-1; };
 function draw(){
   const t=cur(), i=Math.min(Math.floor(dur/STEP),Math.floor(t/STEP)), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   for(let k=1;k<=5;k++) frameAt(i+k);
   if(js.checked&&A0&&t<26.5){ if(shown!==-2||t!==lastT){ renderPart0(buf0,t,A0); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id0,0,64); shown=-2; lastT=t; } }
-  else if(js.checked&&T2&&t>=26.5&&t<56){ if(shown!==-3||t!==lastT){ renderTe2rb(t); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id2,0,64); shown=-3; lastT=t; } } else {
+  else if(js.checked&&T2&&t>=26.5&&t<56){ if(shown!==-3||t!==lastT){ renderTe2rb(t); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id2,0,64); shown=-3; lastT=t; } }
+  else if(js.checked&&P3&&t>=56.2&&t<75.2){ if(shown!==-4||t!==lastT){ renderPart3(t); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id3,0,64); shown=-4; lastT=t; } } else {
   const im=frameAt(i);
   if(im.complete&&im.naturalWidth&&shown!==i){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.drawImage(im,0,64); shown=i; } }
   $('msg').textContent=p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'';

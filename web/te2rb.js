@@ -72,7 +72,7 @@ export class Te2rb{
     return q.filter(e=>e.idx>=0&&e.idx<4096);
   }
   // cull, outcode, clip, project: one queued face or null
-  face(P,tex,fl=0){
+  face(P,tex,fl=0,sc=f(f(4096)/f(88000))){
     const p0=P[0].c,p1=P[1].c,p2=P[2].c;
     const e=[0,1,2].map(k=>f(p1[k]-p0[k])),d=[0,1,2].map(k=>f(p2[k]-p0[k]));
     const n=[f(f(e[1]*d[2])-f(d[1]*e[2])),f(f(e[2]*d[0])-f(d[2]*e[0])),f(f(e[0]*d[1])-f(d[0]*e[1]))];
@@ -86,7 +86,7 @@ export class Te2rb{
       const v={c:p.c,sx:f(f(f(256*p.c[0])*iz)+255.5),sy:f(127.5-f(f(128*p.c[1])*iz)),fl:p.fl};
       if(tex){const k=f(f(0.01)/p.c[2]);v.iz=k;v.uz=f(k*p.uv[0]);v.vz=f(k*p.uv[1]);} return v;});
     const dep=f(f(f(p(P,0)+p(P,1))+p(P,2))*f(1/3));
-    const idx=rint(f(4095-f(dep*f(f(4096)/f(88000)))));
+    const idx=rint(f(4095-f(dep*sc)));
     return {idx,vs,fl};
   }
   // render one frame t into surf (Uint32Array 512x256, the 0x36250 pass; target not cleared by the original, every pixel is covered by the dome)
@@ -166,3 +166,6 @@ function drawLine(s32,ramp,{a,cnt,frac,xs,ys,slope}){
     fr+=slope; const carry=fr>4294967295; if(carry)fr-=4294967296; a+=xs; if(carry)a+=ms;
   }
 }
+
+// the pass pieces that do not depend on the Te2rb instance (used by part3.js): camera-space transform and the cull/clip/project of one face
+export const xform=Te2rb.prototype.xform, faceOf=Te2rb.prototype.face;

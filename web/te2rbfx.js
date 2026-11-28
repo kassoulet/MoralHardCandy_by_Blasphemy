@@ -21,7 +21,7 @@ const rowA=(d,s)=>{const a=s>>>24; let r=0; for(let k=0;k<24;k+=8) r|=((((d>>>k&
 const rowB=(d,s,op,T)=>{const w=T[op*256+(s>>>24)]; let r=0; for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*w>>8)+((s>>>k&255)*op>>8))&255)<<k; return r>>>0;};
 const TRANSP=0xff000000;
 // 0x31030: sprite at (x,y) into the view (vx,vw) x full height, opacity o (float32)
-function sprite(surf,sp,x,y,o,vx,vw,T){
+export function sprite(surf,sp,x,y,o,vx,vw,T){
   const op=Math.trunc(f(o*256));   // op==0 is still drawn (row fn B with T[0][sa] = 255 darkens by 1)
   const A=o>=1||op>=255;
   const x0=Math.max(0,x),x1=Math.min(vw,x+sp.w),y0=Math.max(0,y),y1=Math.min(H,y+sp.h);
