@@ -1,5 +1,7 @@
 # moral hard candy (Blasphemy, Summer Encounter 1999) - web port, stage 3 (whole-program recompile)
 
+> **Work in progress:** the web player still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction), which is not a real port. A readable JavaScript port, effect by effect, is being written and will replace it; the recompile stays in `re/` only as a reference to diff the port against.
+
 Original: `CANDYD.EXE` (DOS) / `CANDYW.EXE` (Windows), `CANDY.DAT`, `7KINGSI2.XM` (patched release: see `PATCH.TXT`). Canonical for the RE: the DOS build (PMODE/W, Watcom C++, MIDAS, VESA, PIT clock).
 
 ## Player
