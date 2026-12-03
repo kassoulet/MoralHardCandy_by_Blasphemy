@@ -11,3 +11,5 @@ __pycache__/
 *.pyc
 re/golden/
 re/*.bin
+re/rc/code.fix
+re/rc/js/mhc.gen.mjs

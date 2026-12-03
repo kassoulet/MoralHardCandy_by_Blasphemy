@@ -23,22 +23,28 @@ let P3=null; const buf3=new Uint8ClampedArray(PW*PH*4), id3=new ImageData(buf3,P
 function renderPart3(t){ const k=Math.max(0,Math.min(95,Math.floor((t-56.2)/0.2+1e-9))); if(k===lastK3) return; lastK3=k; P3.render(k,surf3);
   for(let i=0;i<surf3.length;i++){ const p=surf3[i]; buf3[4*i]=p>>>16; buf3[4*i+1]=p>>>8; buf3[4*i+2]=p; buf3[4*i+3]=255; } }
 let lastK3=-1;
-let lastRt=-1;
+let lastRt=-1, rcmsg='';
 function renderTe2rb(t){
   // the render target is never cleared by the original (stale pixels in rare dome cracks): forward steps reuse the previous frame, otherwise warm up one frame earlier
   if(!(t>lastRt&&t-lastRt<0.5)){ const tp=Math.max(26.5,t-0.04); surf2.fill(0); T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp)); }
   lastRt=t; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t));
   for(let i=0;i<surf2.length;i++){ const p=surf2[i]; buf2[4*i]=p>>>16; buf2[4*i+1]=p>>>8; buf2[4*i+2]=p; buf2[4*i+3]=255; } }
 js.onchange=()=>{ shown=-1; lastK3=-1; };
+// Whole demo from the static recompile of CANDYD.EXE (recompile/, re/rc): frame k = the original's surface at t = k*0.04 s on the re/gold.py schedule.
+let RC=null; const rcb=$('rc');
+try{ const m=await import('./rc.js'); if((await fetch('recompile/ck.json',{method:'HEAD'})).ok) RC=m.createRC(n=>{ window.rcReady=true; shown=-1; }); else rcb.disabled=true; }catch(e){ console.warn('recompile unavailable',e); rcb.disabled=true; }
+rcb.onchange=()=>{ shown=-1; };
 function draw(){
   const t=cur(), i=Math.min(Math.floor(dur/STEP),Math.floor(t/STEP)), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   for(let k=1;k<=5;k++) frameAt(i+k);
-  if(js.checked&&A0&&t<26.5){ if(shown!==-2||t!==lastT){ renderPart0(buf0,t,A0); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id0,0,64); shown=-2; lastT=t; } }
+  rcmsg='';
+  if(RC&&rcb.checked&&RC.ready){ const k=RC.frameOf(t), im=RC.image(k); if(im&&shown!==-10-k){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(im,0,64); shown=-10-k; } rcmsg=im?'':' - computing frame '+k+'...'; }
+  else if(js.checked&&A0&&t<26.5){ if(shown!==-2||t!==lastT){ renderPart0(buf0,t,A0); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id0,0,64); shown=-2; lastT=t; } }
   else if(js.checked&&T2&&t>=26.5&&t<56){ if(shown!==-3||t!==lastT){ renderTe2rb(t); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id2,0,64); shown=-3; lastT=t; } }
   else if(js.checked&&P3&&t>=56.2&&t<75.2){ if(shown!==-4||t!==lastT){ renderPart3(t); ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id3,0,64); shown=-4; lastT=t; } } else {
   const im=frameAt(i);
   if(im.complete&&im.naturalWidth&&shown!==i){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.drawImage(im,0,64); shown=i; } }
-  $('msg').textContent=p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'';
+  $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
   $('tm').textContent=fmt(t)+' / '+fmt(dur); if(!sk.matches(':active')) sk.value=Math.round(t*10);
   requestAnimationFrame(draw);
 }
@@ -48,11 +54,11 @@ async function start(){
   const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');
   ac=new AudioContext(); cp=new ChiptuneJsPlayer({context:ac,repeatCount:0,interpolationFilter:8});cp.gain.connect(ac.destination);
   await new Promise(r=>cp.onInitialized(r));
-  buf=await (await fetch('assets/7kingsi2.xm')).arrayBuffer(); cp.play(buf); playing=true; tBase=0; wall0=now(); $('pp').textContent='Pause';
+  buf=await (await fetch('assets/7kingsi2.xm')).arrayBuffer(); const t0=tBase; cp.play(buf); if(t0>0) cp.setPos(t0); playing=true; tBase=t0; wall0=now();   // a seek before the first Play is kept $('pp').textContent='Pause';
 }
 function seek(t){ t=Math.max(0,Math.min(dur-0.01,t)); tBase=t; wall0=now(); cp&&cp.setPos(t); shown=-1; }
 async function toggle(){
-  if(!started) return ready&&start();
+  if(!started) return (ready||(RC&&RC.ready&&rcb.checked))&&start();
   if(playing){ cp.pause(); tBase=cur(); playing=false; $('pp').textContent='Play'; }
   else { cp.unpause(); wall0=now(); playing=true; ac.resume(); $('pp').textContent='Pause'; }
 }

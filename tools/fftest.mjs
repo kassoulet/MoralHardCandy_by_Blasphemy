@@ -1,0 +1,33 @@
+// node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the recompile player: seek to each T, wait for the frame,
+// compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output). Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
+import {spawn} from 'child_process';import fs from 'fs';import http from 'http';import path from 'path';import zlib from 'zlib';
+const root=new URL('../web',import.meta.url).pathname;
+const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
+const PORT=9800+Math.floor(Math.random()*100), prof=fs.mkdtempSync(process.env.HOME+'/snap/firefox/common/mhc-test-');
+const ff=spawn('firefox',['--headless','--remote-debugging-port='+PORT,'--profile',prof,'--no-remote'],{stdio:['ignore','ignore','pipe']});
+let ws=null;for(let i=0;i<60&&!ws;i++){await new Promise(r=>setTimeout(r,1000));try{const w=new WebSocket(`ws://127.0.0.1:${PORT}/session`);await new Promise((r,j)=>{w.onopen=r;w.onerror=j;});ws=w;}catch(e){}}
+let id=0;const pend={};ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pend[d.id])pend[d.id](d);else if(d.method==='log.entryAdded')console.log('LOG',d.params.level,(d.params.text||'').slice(0,200));};
+const send=(method,params={})=>new Promise(r=>{pend[++id]=r;ws.send(JSON.stringify({id,method,params}))});
+await send('session.new',{capabilities:{}});await send('session.subscribe',{events:['log.entryAdded']});
+const ctx=(await send('browsingContext.getTree',{})).result.contexts[0].context;
+const ev=async e=>{const r=await send('script.evaluate',{expression:e,target:{context:ctx},awaitPromise:true});return r.result?.result?.value??r;};
+await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.address().port}/index.html`,wait:'complete'});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+for(let i=0;i<300&&!(await ev('window.rcReady===true'));i++)await wait(500);
+console.log('rcReady',await ev('window.rcReady===true'));
+const G=process.argv[2]+'/frames.zl',gfd=fs.openSync(G,'r'),goff=[];{let o=0;const h=Buffer.alloc(4),sz=fs.fstatSync(gfd).size;while(o+4<=sz){fs.readSync(gfd,h,0,4,o);const n=h.readUInt32LE(0);if(o+4+n>sz)break;goff.push([o+4,n]);o+=4+n;}}
+let bad=0;
+for(const T of (process.argv[3]||'150.0,20.0').split(',').map(Number)){
+  await ev(`(()=>{const e=document.getElementById("seek");e.value=${T*10};e.dispatchEvent(new Event("input"));})()`);
+  let msg='';for(let i=0;i<240;i++){await wait(500);msg=await ev('document.getElementById("msg").textContent');if(!/computing/.test(msg))break;}
+  await wait(500);
+  const px=await ev(`(()=>{const c=document.querySelector("canvas"),d=c.getContext("2d").getImageData(0,64,512,256).data;let s='';for(let i=0;i<d.length;i+=4)s+=String.fromCharCode(d[i],d[i+1],d[i+2]);return btoa(s);})()`);
+  const a=Buffer.from(px,'base64'),k=Math.floor(T/0.04+1e-9),[o,n]=goff[k],z=Buffer.alloc(n);fs.readSync(gfd,z,0,n,o);const g=zlib.inflateSync(z);
+  let d=0;for(let i=0;i<512*256;i++)if(a[3*i]!==g[4*i+2]||a[3*i+1]!==g[4*i+1]||a[3*i+2]!==g[4*i])d++;
+  console.log('T',T,'frame',k,'msg',JSON.stringify(msg),'differing pixels',d);if(d)bad++;
+}
+// play / pause: time advances while playing, holds while paused
+const cur=()=>ev('+document.getElementById("seek").value/10');
+await ev('document.getElementById("pp").click()');await wait(5000);const a1=await cur();await ev('document.getElementById("pp").click()');await wait(300);const b1=await cur();await wait(2000);const b2=await cur();
+console.log('play: t',a1,'after 5 s from',(process.argv[3]||'150.0,20.0').split(',').pop(),'; paused at',b1,b2);if(!(a1>+(process.argv[3]||'20').split(',').pop()+2&&b1===b2))bad++;
+ff.kill();srv.close();fs.rmSync(prof,{recursive:true,force:true});process.exit(bad?1:0);
