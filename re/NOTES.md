@@ -186,9 +186,12 @@ Not a wire rounding issue. At t=38.2 the differing pixel (211,194) has no line n
   2. **x87 NaN propagation.** 0x32d42.. adds float fields that sometimes hold non-float data (0xffffffff markers, ARGB colour 0xffeb1a1a): NaN + NaN. The x87 returns the NaN with the larger significand (SDM table 4-7), while SSE/JS returns the first operand. `x86rt.mjs` now wraps every fp_* arithmetic op (`nanx`). After the fix: 0 differing bytes in 0..0x6000000 at frame 1000.
 - **Results** (all on the gold.py schedule, 512x256 surface, 0 differing bytes):
   - mkck pass from the snapshot to the end of the demo (the main loop returns after frame 6368, t=254.72): frames 0-2567 compared on the fly with the sequential golden g1, all exact. `chk.mjs` from checkpoint 2500, 1000 frames vs g1: exact.
-  - Segment goldens (Unicorn started from the recompile state via CKJS) for 3500-3999, 5500-5999 and 6000-6368: all frames exact.
-  - Full guest memory identical (0 bytes) at segment ends 3999, 5999 and vs g1 at 1000, 2000 (before the NaN fix only 7 NaN bytes) and 3500. Because the end states are identical, the segment goldens equal a sequential run.
-  - Remaining coverage is listed in the README / final line below.
+  - **Every frame of the demo, 0-6368, compared: 0 differing.** The sequential golden g1 (one Unicorn run from the snapshot, about 2 h) covers frames 0-5279: mkck on the fly for 0-2567, then `chk.mjs` from checkpoints 2500 (1000 frames) and 4000 (1280 frames). Segment goldens (Unicorn started from the recompile state via CKJS, 500 frames each) cover 3500-6368: `chk.mjs` with GOFF gives 3500-3999 500/500, 5000-5499 500/500, 5500-5999 500/500 and 6000-6368 369/369.
+  - Full guest memory 0..0x6000000 identical (0 bytes):
+    - with g1 after frames 1000, 3500 and 5000;
+    - at every segment end, 3999, 4499, 4999, 5499 and 5999, against the recompile's checkpoint.
+  - Because the state is identical at the boundaries, the stitched segments are equal to one sequential run.
+  - Commands: `node re/rc/mkck.mjs CKDIR` (GOLD=dir), `CKDIR=.. [GOFF=K] node re/rc/chk.mjs GOLD K0 N`, `node re/rc/dumpstate.mjs CKDIR K N OUT` + `re/rc/cmpstate.py GOLDCK.pkl OUT`.
 - **Web**:
   - `mkdelta.mjs` turns the 63 checkpoints (every 100 frames) into page deltas: 26 MB instead of 110 MB of full page sets. `mkweb.sh CKDIR` builds `web/recompile/` (38 MB).
   - `worker.js` computes 100-frame segments; it keeps the page map so that a forward seek applies only the new deltas.
