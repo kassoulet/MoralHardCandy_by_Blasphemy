@@ -1,5 +1,6 @@
 // node tools/portvsrc.mjs RCDIR PART K0 K1 : readable port frames vs the recompile's frames (tools/rcframes.mjs output), frame k at t = k*0.04 (gold.py schedule).
 // PART = te2rb (part 2: chained, each frame starts from the previous port frame; the first one from the recompile's frame K0-1) | part0
+// COLD=n (te2rb): every frame is rendered after a seek, i.e. from a black surface with n warm-up frames first (what the player does after a seek)
 import fs from 'fs'; import zlib from 'zlib';
 const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 const rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k).padStart(5, '0')}.bgrx.z`))).buffer);
@@ -18,9 +19,11 @@ if (part === 'te2rb') {
 }
 let exact = 0, ms = 0; const bad = [];
 for (let k = K0; k <= K1; k++) {
-  const t = k * 0.04, t0 = performance.now(); render(t); ms += performance.now() - t0;
+  const t = k * 0.04;
+  if (process.env.COLD) { surf.fill(0); for (let j = +process.env.COLD; j > 0; j--) render((k - j) * 0.04); }
+  const t0 = performance.now(); render(t); ms += performance.now() - t0;
   const g = rc(k); let n = 0; for (let i = 0; i < g.length; i++) if (((g[i] ^ surf[i]) & 0xffffff) !== 0) n++;
   if (n) bad.push(`${k}:${n}`); else exact++;
 }
 console.log(`${part} frames ${K0}-${K1}: ${exact}/${K1 - K0 + 1} exact vs the recompile; ${(ms / (K1 - K0 + 1)).toFixed(1)} ms/frame`);
-if (bad.length) console.log('differing (frame:pixels):', bad.slice(0, 40).join(' '), bad.length > 40 ? '...' : '');
+if (bad.length) console.log('differing (frame:pixels):', (process.env.ALL ? bad : bad.slice(0, 40)).join(' '), bad.length > 40 && !process.env.ALL ? '...' : '');

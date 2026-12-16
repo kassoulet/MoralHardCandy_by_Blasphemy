@@ -1,43 +1,53 @@
-// te2rb (part 2) 3D pass in JS: camera/matrices/vertices in float32 (Math.fround per operation, in the order of the engine's x87 code with PC=24),
+// te2rb (part 2) 3D pass in JS: camera, matrices, vertices, clipping and line setup follow the engine's x87 code at the demo's real precision
+// (CW 0x127f: 53-bit, round to nearest): expressions in doubles, f() = Math.fround exactly where the original stores a float.
+// (The older Python models re/te2rb_*.py round every operation to float32: they were fitted to a harness that ran the x87 at 24 bits.)
 // Sphere01 textured polygons (0x40660, raster.js texturedPoly) + Tube03 flat faces (0x3fd50, flatPoly) and wire (AA additive lines, 0x300a0 setup + 0x2ff80).
-// Port of re/te2rb_{f32,wire,line,draw,poly}.py.
 import {texturedPoly,flatPoly,textureSpan,addSpan} from './raster.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 const START=26.5;
 const PIH=1.5707963267948966;
-// ---- camera (te2rb_f32.py)
-function hermite(keys,fr,comp){
-  const n=keys.length; fr=f(fr);
+import {sin as xsin,cos as xcos,atan2 as xatan2} from './libm.mjs';
+// ---- camera (0x36810 and callees). The demo runs the x87 at 53-bit precision (CW 0x127f): intermediate results are doubles, every store to a
+// float variable rounds to float32 (f). sin/cos/atan2 are glibc's correctly rounded results (libm.mjs), as the original's fsin/fcos/fpatan under the emulator.
+// Hermite 0x379d0 (xyz) / 0x37ef0 (roll), non-looping tracks with zero ease: u = f((fr-f0)/(f1-f0)), basis from A=u*u, B=A*u.
+// Component 0 (and the roll) use the basis straight from the registers, components 1 and 2 its float32 copies.
+export function hermite(keys,fr,comp){
+  const n=keys.length;
   if(fr<keys[0].f) return keys[0].v;
   if(fr>=keys[n-1].f) return keys[n-1].v;
   let i=0; while(i<n-2&&!(keys[i+1].f>=fr))i++;
   const k0=keys[i],k1=keys[i+1];
-  const u=f(f(fr-k0.f)/f(k1.f-k0.f)),A=f(u*u),B=f(A*u),A2=f(2*A),A3=f(3*A),B2=f(2*B);
-  const h2=f(f(-B2)+A3),h1=f(f(B2-A3)+1),h3=f(f(B-A2)+u),h4=f(B-A);
-  const out=[];
-  for(let c=0;c<comp;c++){let s=f(f(h2*k1.v[c])+f(h1*k0.v[c])); s=f(s+f(h3*k0.to[c])); out.push(f(s+f(h4*k1.ti[c])));}
+  const u=f((fr-k0.f)/(k1.f-k0.f)),A=u*u,B=A*u;
+  const w1=B*-2+A*3, w0=(2*B-A*3)+1, wo=(B-A*2)+u, wi=B-A;   // weights of k1.v, k0.v, k0 out-tangent, k1 in-tangent
+  const out=[f((wo*k0.to[0]+(w1*k1.v[0]+w0*k0.v[0]))+wi*k1.ti[0])];
+  const W1=f(w1),W0=f(w0),WO=f(wo),WI=f(wi);
+  for(let c=1;c<comp;c++) out.push(f(((W1*k1.v[c]+W0*k0.v[c])+WO*k0.to[c])+WI*k1.ti[c]));
   return out;
 }
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
-function mm(A,B){const o=new Float32Array(16);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){const p=[0,1,2,3].map(k=>f(A[i*4+k]*B[k*4+j]));o[i*4+j]=f(f(f(p[0]+p[1])+p[2])+p[3]);}
+// 0x3aa50: out[i][j] = ((A[i][1]B[1][j] + A[i][0]B[0][j]) + A[i][2]B[2][j]) + A[i][3]B[3][j], one float32 store per element
+export function mm(A,B){const o=new Float32Array(16);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++)o[i*4+j]=((A[i*4+1]*B[4+j]+A[i*4]*B[j])+A[i*4+2]*B[8+j])+A[i*4+3]*B[12+j];
   return o;}
-const rz=a=>{a=f(a);const s=f(Math.sin(a)),c=f(Math.cos(a)),m=mid();m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;};
-const rx=a=>{a=f(a);const s=f(Math.sin(a)),c=f(Math.cos(a)),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};
-const ry=a=>{a=f(a);const s=f(Math.sin(a)),c=f(Math.cos(a)),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
+// 0x3ac60 / 0x3ab20 / 0x3abc0: rotation matrices, s = f(sin a), c = f(cos a)
+const sc=a=>[f(xsin(a)),f(xcos(a))];
+const rz=a=>{const [s,c]=sc(a),m=mid();m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;};
+const rx=a=>{const [s,c]=sc(a),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};
+const ry=a=>{const [s,c]=sc(a),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
 const trans=(x,y,z)=>{const m=mid();m[12]=x;m[13]=y;m[14]=z;return m;};
-const asinE=s=>{const q=f(Math.sqrt(f(1-f(s*s))));return Math.atan2(s,q);};   // fpatan is not rounded by the x87 precision control: extended in the original, double here
+// Watcom asin 0x55142 = atan2(x, sqrt(1-x*x)); acos 0x54ebc = pi/2 - asin(x) (its tbyte pi/2 equals the double pi/2)
+const asin=x=>xatan2(x,Math.sqrt(1-x*x)), acos=x=>PIH-asin(x);
 function viewMatrix(pos,tgt,roll){
-  const [px,py,pz]=pos.map(f),[tx,ty,tz]=tgt.map(f);
-  const dx=f(tx-px),dy=f(ty-py),dz=f(tz-pz),dy2=f(dy*dy),dx2=f(dx*dx),dz2=f(dz*dz);
-  const Lq=f(Math.sqrt(f(f(dy2+dx2)+dz2))),H=f(Math.sqrt(f(dz2+dx2)));
-  const pitch=f(asinE(f(dy/Lq))),c=f(dz/H);
-  let yaw=f(PIH-asinE(c)); if(tx>px)yaw=-yaw;
-  let R=f(f(roll*2)*Math.PI); R=f(R*0.0027777777777777775);
-  let m=mm(trans(-px,-py,-pz),ry(yaw)); m=mm(m,rx(pitch)); return mm(m,rz(R));
+  const [px,py,pz]=pos,[tx,ty,tz]=tgt;
+  const dx=tx-px,dy=ty-py,dz=tz-pz;
+  const L=Math.sqrt((dy*dy+dx*dx)+dz*dz),H=Math.sqrt(dz*dz+dx*dx);
+  const pitch=f(asin(dy/L));
+  let yaw=f(acos(dz/H)); if(tx>px)yaw=-yaw;
+  const R=f(((roll*2)*Math.PI)*0.0027777777777777775);
+  let m=mm(trans(f(-px),f(-py),f(-pz)),ry(yaw)); m=mm(m,rx(pitch)); return mm(m,rz(R));
 }
-const PROJ=(()=>{const m=mid();m[0]=f(2/8);m[5]=f(2/4);return m;})();
+export const PROJ=(()=>{const m=mid();m[0]=f(2/8);m[5]=f(2/4);return m;})();
 // ---- scene
 export const setWireLog=l=>{WIRELOG=l;};
 export class Te2rb{
@@ -48,12 +58,12 @@ export class Te2rb{
     this.sph={v:new Float32Array(b64(S.v)),uv:new Float32Array(b64(S.uv)),f:new Uint16Array(b64(S.f)),W:new Float32Array(b64(S.W))};
     this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const c=Math.min(255,Math.trunc(0.25*i));this.ramp[i]=((c<<16|c<<8|c)&0xfefeff)>>>0;}  // 0x2fe70 ramp, g=0.25 (every probed frame)
   }
-  view(t){const fr=f(f(t-START)*35),c=this.cam;
+  view(t){const fr=f((t-START)*35),c=this.cam;
     return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),hermite(c.roll,fr,1)[0]);}
-  // camera-space vertices: cam = ((x*M0+y*M4)+z*M8)+M12 per component, float32 per op
+  // 0x31690 camera-space vertices: cam_j = ((y*M[4+j] + x*M[j]) + z*M[8+j]) + M[12+j], one float32 store per component
   xform(P,M){const n=P.length/3,o=new Float32Array(n*3);
     for(let i=0;i<n;i++){const x=P[3*i],y=P[3*i+1],z=P[3*i+2];
-      for(let j=0;j<3;j++) o[3*i+j]=f(f(f(f(x*M[j])+f(y*M[4+j]))+f(z*M[8+j]))+M[12+j]);}
+      for(let j=0;j<3;j++) o[3*i+j]=((y*M[4+j]+x*M[j])+z*M[8+j])+M[12+j];}
     return o;}
   items(t){
     const V=this.view(t),Vp=mm(V,PROJ),q=[];
@@ -74,18 +84,18 @@ export class Te2rb{
   face(P,tex,fl=0,sc=f(f(4096)/f(88000))){
     const p0=P[0].c,p1=P[1].c,p2=P[2].c;
     const e=[0,1,2].map(k=>f(p1[k]-p0[k])),d=[0,1,2].map(k=>f(p2[k]-p0[k]));
-    const n=[f(f(e[1]*d[2])-f(d[1]*e[2])),f(f(e[2]*d[0])-f(d[2]*e[0])),f(f(e[0]*d[1])-f(d[0]*e[1]))];
-    const dot=f(f(f(n[1]*p0[1])+f(n[0]*p0[0]))+f(n[2]*p0[2]));
+    const n=[f(e[1]*d[2]-d[1]*e[2]),f(e[2]*d[0]-d[2]*e[0]),f(e[0]*d[1]-d[0]*e[1])];   // 0x32db0: float32 normal, facing test in double
+    const dot=(n[1]*p0[1]+n[0]*p0[0])+n[2]*p0[2];
     if(dot<0)return null;
     const cs=P.map(p=>code(p.c));
     if(cs[0]&cs[1]&cs[2])return null;
     if(cs[0]|cs[1]|cs[2]){P.forEach((p,i)=>p.fl=(fl>>i)&1); P=clip(P); if(!P)return null;}
     else P.forEach((p,i)=>p.fl=(fl>>i)&1);
-    const vs=P.map(p=>{const iz=f(1/p.c[2]);
-      const v={c:p.c,sx:f(f(f(256*p.c[0])*iz)+255.5),sy:f(127.5-f(f(128*p.c[1])*iz)),fl:p.fl};
+    const vs=P.map(p=>{const iz=1/p.c[2];   // 0x33f70 projection
+      const v={c:p.c,sx:f((256*p.c[0])*iz+255.5),sy:f(127.5-(128*p.c[1])*iz),fl:p.fl};
       if(tex){const k=f(f(0.01)/p.c[2]);v.iz=k;v.uz=f(k*p.uv[0]);v.vz=f(k*p.uv[1]);} return v;});
-    const dep=f(f(f(p(P,0)+p(P,1))+p(P,2))*f(1/3));
-    const idx=rint(f(4095-f(dep*sc)));
+    const dep=f(((p(P,0)+p(P,1))+p(P,2))*f(1/3));   // 0x340a0
+    const idx=rint(4095-dep*sc);
     return {idx,vs,fl};
   }
   // render one frame t into surf (Uint32Array 512x256, the 0x36250 pass; target not cleared by the original, every pixel is covered by the dome)
@@ -101,9 +111,12 @@ export class Te2rb{
 }
 const p=(P,i)=>P[i].c[2];
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};   // round half to even (np.rint)
-function worldTube(t){const W=new Float32Array(16);W[2]=-1;W[5]=1;W[8]=1;W[12]=t[0];W[13]=0;W[14]=t[1];W[15]=1;return W;}
+// Tube03 node matrix: axis permutation + node position; W[0] is not 0 but -5.0065154e-8, the float noise of the engine's rotation (read from the original
+// through the recompile, tools/rchook.mjs on 0x3aa50: invisible at 24-bit precision, it moves the third column by 2 ulp at the real 53-bit precision)
+export function worldTube(t){const W=new Float32Array(16);W[0]=-5.0065153800460394e-8;W[2]=-1;W[5]=1;W[8]=1;W[12]=t[0];W[13]=0;W[14]=t[1];W[15]=1;return W;}
 function code(c){const [x,y,z]=c,nz=-z;let b=0;if(nz>x)b|=1;if(x>z)b|=2;if(nz>y)b|=4;if(y>z)b|=8;return b;}
-function lerpv(A,B,t){t=f(t);const o=f(1-t);
+// 0x329a0: new vertex t*B + (1-t)*A, t a double: products and sums stored as float32, t and 1-t rounded to float32 first
+function lerpv(A,B,td){const t=f(td),o=f(1-td);
   return {c:[0,1,2].map(k=>f(f(t*B.c[k])+f(o*A.c[k]))),uv:A.uv?[0,1].map(k=>f(f(t*B.uv[k])+f(o*A.uv[k]))):null,fl:0};}
 function clip(poly_){
   for(const [m,ax,sg] of [[1,0,-1],[2,0,1],[4,1,-1],[8,1,1]]){
@@ -113,9 +126,9 @@ function clip(poly_){
       if(ia)out.push(a);
       if(ia!==ib){
         let num,den;
-        if(sg<0){num=f(-a.c[2]-a.c[ax]);den=f(f(b.c[ax]-a.c[ax])+f(b.c[2]-a.c[2]));}
-        else{num=f(a.c[2]-a.c[ax]);den=f(f(b.c[ax]-a.c[ax])-f(b.c[2]-a.c[2]));}
-        const v=lerpv(a,b,f(num/den)); v.fl=a.fl; out.push(v);   // new vertex carries the edge flag of the input vertex a
+        if(sg<0){num=-a.c[2]-a.c[ax];den=(b.c[ax]-a.c[ax])+(b.c[2]-a.c[2]);}
+        else{num=a.c[2]-a.c[ax];den=(b.c[ax]-a.c[ax])-(b.c[2]-a.c[2]);}
+        const v=lerpv(a,b,num/den); v.fl=a.fl; out.push(v);   // new vertex carries the edge flag of the input vertex a
       }
     }
     poly_=out;
@@ -133,10 +146,10 @@ function clipLine(A,B,C,D,w,h){
   const hx=f(w-2),hy=f(h-2);
   let f0=(A<1?4:0)|(A>hx?8:0),f1=(C<1?4:0)|(C>hx?8:0);
   if(f0&f1)return null;
-  if((f0|f1)&12){const m=f(f(D-B)/f(C-A)),b=f(B-f(A*m));const A1=cl(A,hx),B1=f(f(A1*m)+b),C1=cl(C,hx),D1=f(f(C1*m)+b);A=A1;B=B1;C=C1;D=D1;}
+  if((f0|f1)&12){const m=(D-B)/(C-A),b=B-A*m;const A1=cl(A,hx),B1=f(A1*m+b),C1=cl(C,hx),D1=f(C1*m+b);A=A1;B=B1;C=C1;D=D1;}   // slope and intercept stay doubles
   f0=(B<1?1:0)|(B>hy?2:0);f1=(D<1?1:0)|(D>hy?2:0);
   if(f0&f1)return null;
-  if((f0|f1)&3){const mi=f(f(C-A)/f(D-B)),b=f(A-f(B*mi));const B1=cl(B,hy),A1=cl(f(f(mi*B1)+b),hx),D1=cl(D,hy),C1=cl(f(f(mi*D1)+b),hx);A=A1;B=B1;C=C1;D=D1;}
+  if((f0|f1)&3){const mi=(C-A)/(D-B),b=A-B*mi;const B1=cl(B,hy),A1=cl(f(mi*B1+b),hx),D1=cl(D,hy),C1=cl(f(mi*D1+b),hx);A=A1;B=B1;C=C1;D=D1;}
   return [A,B,C,D];
 }
 const PITCH=2048;
@@ -147,9 +160,9 @@ function setup(x0,y0,x1,y1,w=512,h=256){
   let adx=Math.abs(dx),ady=Math.abs(dy),bound=h-2;
   if(ady>adx){[adx,ady]=[ady,adx];[xs,ys]=[ys,xs];[A,B]=[B,A];C=D;bound=w-2;}
   if(adx===0)return null;
-  const sl=f(ady/adx),slope=Math.trunc(Math.min(sl*4294967296,4294967295));
+  const q=ady/adx,sl=f(q),slope=Math.trunc(Math.min(q*4294967296,4294967295));   // 16.16-style 0.32 slope from the unrounded quotient
   const ai0=Math.trunc(A),ci=Math.trunc(C);let ai=ai0,cnt=ci-ai,v=0,mi=0;
-  while(cnt>=0){v=f(f(f(ai-A)*sl)+B);mi=Math.trunc(v);if(mi<0)mi-=1;if(1<=Math.abs(mi)&&Math.abs(mi)<=bound)break;ai++;cnt--;}
+  while(cnt>=0){const vr=(ai-A)*sl+B;v=f(vr);mi=Math.trunc(vr);if(mi<0)mi-=1;if(1<=Math.abs(mi)&&Math.abs(mi)<=bound)break;ai++;cnt--;}   // integer part from the register value, fraction from its float32 copy
   if(cnt<0)return null;
   const frac=Math.trunc((v-mi)*4294967296)%4294967296;   // low dword of the 64-bit fixed value
   return {a:mi*ys+ai*xs,cnt,frac:frac>>>0,xs,ys,slope};
