@@ -1,8 +1,7 @@
 // te2rb (part 2) 3D pass in JS: camera/matrices/vertices in float32 (Math.fround per operation, in the order of the engine's x87 code with PC=24),
-// Sphere01 textured polygons (recompiled 0x40660, poly_gen.js) + Tube03 wire (AA additive lines, 0x300a0 setup + 0x2ff80). Port of re/te2rb_{f32,wire,line,draw,poly}.py.
-import {poly} from './poly_gen.js';
-import {fill} from './fill_gen.js';
-import {setupMem,SURF,TEXB,spanFn,buildItem,addFill,buildFill} from './poly.js';
+// Sphere01 textured polygons (0x40660, raster.js texturedPoly) + Tube03 flat faces (0x3fd50, flatPoly) and wire (AA additive lines, 0x300a0 setup + 0x2ff80).
+// Port of re/te2rb_{f32,wire,line,draw,poly}.py.
+import {texturedPoly,flatPoly,textureSpan,addSpan} from './raster.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 const START=26.5;
@@ -43,7 +42,7 @@ const PROJ=(()=>{const m=mid();m[0]=f(2/8);m[5]=f(2/4);return m;})();
 export const setWireLog=l=>{WIRELOG=l;};
 export class Te2rb{
   constructor(d,tex){
-    this.cam=d.cam; this.mem=setupMem(tex);
+    this.cam=d.cam; this.texSpan=textureSpan(new Uint32Array(Uint8Array.from(tex).buffer),0xff0000);   // 256x256 BGRX texture, material mask 0xff (<<16)
     const T=d.tube,S=d.sphere;
     this.tube={v:new Float32Array(b64(T.v)),f:new Uint16Array(b64(T.f)),ff:new Uint8Array(b64(T.ff)),li:new Uint8Array(b64(T.li)),t:T.t}; this.ramp3=new Uint32Array(b64(d.ramp));   // li = per-face light index (engine dump), ramp = material colour table
     this.sph={v:new Float32Array(b64(S.v)),uv:new Float32Array(b64(S.uv)),f:new Uint16Array(b64(S.f)),W:new Float32Array(b64(S.W))};
@@ -93,13 +92,11 @@ export class Te2rb{
   // The original never clears the target: a pixel the dome's rasterizer leaves uncovered (rare cracks between polygons) keeps the previous frame's final pixel.
   // So surf is also the INPUT: pass the previous composited frame (stepped playback = exact; after a seek render a frame shortly before t first).
   render(t,surf){
-    const {m,mem}=this.mem; const s32=new Uint32Array(mem,SURF,512*256); s32.set(surf);
-    const fn=(m,id,a)=>id===0x83301?addFill(m,a):spanFn(m,a);
+    const S={buf:surf,w:512,h:256,pitch:512};
     for(const it of this.items(t)){
-      if(it.kind){poly(m,buildItem(m,it.vs.map(v=>[v.sx,v.sy,v.uz,v.vz,v.iz])),0x1f0000,fn);}
-      else{ fill(m,buildFill(m,it.vs.map(v=>[v.sx,v.sy]),it.li,this.ramp3),0x1f0000,fn); wire(it.vs,this.ramp,s32); }
+      if(it.kind) texturedPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy,uz:v.uz,vz:v.vz,iz:v.iz})),{w:256},this.texSpan);
+      else{ flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),addSpan(this.ramp3[it.li])); wire(it.vs,this.ramp,surf); }   // material colour = ramp[light index]
     }
-    surf.set(s32);
   }
 }
 const p=(P,i)=>P[i].c[2];

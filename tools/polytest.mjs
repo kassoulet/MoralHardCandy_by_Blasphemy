@@ -1,7 +1,7 @@
 // node tools/polytest.mjs re/golden/poly   - te2rb polygon pass: recompiled 0x40660 + span 0x83540 vs the emulator capture (probe_poly.py -> export_poly.py)
 import fs from 'fs';
-import {poly,f32up} from '../web/poly_gen.js';
-import {setupMem,SURF,spanFn,TEXB} from '../web/poly.js';
+import {poly,f32up} from '../re/oracle/poly_gen.js';
+import {setupMem,SURF,spanFn,TEXB} from '../re/oracle/poly.js';
 const dir=process.argv[2]||'re/golden/poly';
 const J=JSON.parse(fs.readFileSync(dir+'/polys.json')); const tex=fs.readFileSync(dir+'/tex.bin');
 const {m,mem}=setupMem(tex);

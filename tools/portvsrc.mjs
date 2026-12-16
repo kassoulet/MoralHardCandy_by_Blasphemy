@@ -1,0 +1,26 @@
+// node tools/portvsrc.mjs RCDIR PART K0 K1 : readable port frames vs the recompile's frames (tools/rcframes.mjs output), frame k at t = k*0.04 (gold.py schedule).
+// PART = te2rb (part 2: chained, each frame starts from the previous port frame; the first one from the recompile's frame K0-1) | part0
+import fs from 'fs'; import zlib from 'zlib';
+const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
+const rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k).padStart(5, '0')}.bgrx.z`))).buffer);
+const surf = new Uint32Array(512 * 256); let render;
+if (part === 'te2rb') {
+  const { Te2rb } = await import('../web/te2rb.js'), { parseFx, compose, state } = await import('../web/te2rbfx.js');
+  const T = new Te2rb(JSON.parse(fs.readFileSync('web/assets/te2rb.json')), fs.readFileSync('web/assets/te2rb_tex.bin'));
+  const fx = parseFx(new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/te2rb_fx.bin'))));
+  const slack = +(process.env.SLACK ?? 0);
+  surf.set(rc(K0 - 1)); render = t => { T.render(t, surf); compose(surf, t, fx, state(t, slack)); };
+} else if (part === 'part0') {
+  const { renderPart0, loadPart0 } = await import('../web/part0.js');
+  globalThis.fetch = async u => new Response(fs.readFileSync('web/' + u));
+  const A = await loadPart0('assets/part0.bin'), out = new Uint8ClampedArray(512 * 256 * 4);
+  render = t => { renderPart0(out, t, A); for (let i = 0; i < 512 * 256; i++) surf[i] = out[4 * i] << 16 | out[4 * i + 1] << 8 | out[4 * i + 2]; };
+}
+let exact = 0, ms = 0; const bad = [];
+for (let k = K0; k <= K1; k++) {
+  const t = k * 0.04, t0 = performance.now(); render(t); ms += performance.now() - t0;
+  const g = rc(k); let n = 0; for (let i = 0; i < g.length; i++) if (((g[i] ^ surf[i]) & 0xffffff) !== 0) n++;
+  if (n) bad.push(`${k}:${n}`); else exact++;
+}
+console.log(`${part} frames ${K0}-${K1}: ${exact}/${K1 - K0 + 1} exact vs the recompile; ${(ms / (K1 - K0 + 1)).toFixed(1)} ms/frame`);
+if (bad.length) console.log('differing (frame:pixels):', bad.slice(0, 40).join(' '), bad.length > 40 ? '...' : '');

@@ -1,6 +1,6 @@
 // Part 3 (56.0-75.2 s) of Moral Hard Candy: the "NGon01" mesh (2487 vertices, 3200 triangles) deformed by a travelling wave, flat additive faces coloured by a per-face light index,
 // procedural camera from a matrix chain, sprite layers on top. Port of the part's frame function 0x2af00 (float32 per x87 operation, PC=24) onto the part-2 engine
-// (poly/fill recompiles). Pure function of the frame number k on the harness grid (t_k = 56.2 + 0.2 k accumulated in doubles); state is replayed from the start.
+// (flat polygons: raster.js). Pure function of the frame number k on the harness grid (t_k = 56.2 + 0.2 k accumulated in doubles); state is replayed from the start.
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=56.0, FIRST=56.2, STEP=0.2, NFRAMES=96;
@@ -88,8 +88,7 @@ export function lightIdx(N,L,thr){
   return o;
 }
 // ---- rendering (0x36250 pass on the part-2 engine, then the layers 0x2af00 draws on top)
-import {setupMem,SURF,addFill,buildFill} from './poly.js';
-import {fill} from './fill_gen.js';
+import {flatPoly,halfAddSpan} from './raster.js';
 import {xform,faceOf} from './te2rb.js';
 import {sprite} from './te2rbfx.js';
 const DEPTHK=Math.fround(4096/500);   // ctx+0x38 while part 3 runs (part 2: 4096/88000), read from the emulator
@@ -104,25 +103,26 @@ export function parseFx(b){   // b: inflated bytes of part3_fx.bin: biku2 (B,G,R
 const addB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.min(255,(d>>>k&255)+(s>>>k&255))<<k;return r>>>0;};   // 0x8306f paddusb
 const subB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.max(0,(d>>>k&255)-(s>>>k&255))<<k;return r>>>0;};  // 0x830e2 psubusb
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};
-const halfAdd=(m,id,a)=>{   // span fn 0x834ce: dst = paddusb((dst>>1)&0x7f7f7f7f, c)
-  const M=new Uint32Array(m.buffer); let dst=m.getInt32(a,true)>>>2; const c=m.getUint32(a+4,true),n=m.getInt32(a+8,true);
-  for(let i=0;i<n;i++,dst++)M[dst]=addB(M[dst]>>>1&0x7f7f7f7f,c);
-};
 export class Part3{
   constructor(d,fx){
     this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.thr=new Float32Array(b64(d.thr)); this.mat=new Uint32Array(b64(d.mat));
-    this.st=replay(d.ev); this.fx=fx; this.mem=setupMem(null);
+    this.st=replay(d.ev); this.fx=fx;
   }
-  // the 0x36250 pass: deformed mesh, flat additive faces
-  scene(k,s32){
+  // the 0x36250 pass, queue: deformed mesh, faces culled/clipped/projected, depth-sorted
+  faces(k){
     const fr=this.st[k],V=deform(this.src,fr),N=normals(V,this.F),I=lightIdx(N,fr.L,this.thr);
-    const C=xform(V,mm(fr.cam,PROJ)),{m}=this.mem,F=this.F,q=[]; s32.fill(CLEAR);
+    const C=xform(V,mm(fr.cam,PROJ)),F=this.F,q=[];
     for(let i=0;i<F.length/3;i++){
       const P=[0,1,2].map(j=>{const a=F[3*i+j];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
       const r=faceOf(P,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});
     }
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n);   // 4096 depth buckets, head insertion (LIFO within a bucket); the fill is not commutative here
-    for(const e of q)fill(m,buildFill(m,e.vs.map(v=>[v.sx,v.sy]),e.li,this.mat),0x1f0000,halfAdd);
+    return q;
+  }
+  // draw: clear, then each face as a flat polygon with span fn 0x834ce (halve, then add the material colour of its light index)
+  scene(k,s32){
+    s32.fill(CLEAR); const S={buf:s32,w:W,h:H,pitch:W};
+    for(const e of this.faces(k)) flatPoly(S,e.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.mat[e.li]));
   }
   // gradient streak: 512 grey levels from a 5-term sin/cos sum, subtracted (psubusb) from every row
   streak(fr){
@@ -136,7 +136,7 @@ export class Part3{
   }
   // full frame k (0..95) into surf (Uint32Array 512x256, 0xXXRRGGBB)
   render(k,surf){
-    const fr=this.st[k],fx=this.fx,T=fx.T; this.scene(k,new Uint32Array(this.mem.mem,SURF,W*H)); surf.set(new Uint32Array(this.mem.mem,SURF,W*H));
+    const fr=this.st[k],fx=this.fx,T=fx.T; this.scene(k,surf);
     for(let i=0;i<W*H;i++)surf[i]=addB(surf[i],fx.bg[i]);
     const g=this.streak(fr); for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;surf[i]=subB(surf[i],g[x]);}
     const t=fr.t,s=fr.s;

@@ -11,7 +11,7 @@ const frameAt=i=>{ let im=cache.get(i); if(!im){ im=new Image(); im.src=urls.get
 import {renderPart0,loadPart0,W as PW,H as PH} from './part0.js';
 let shown=-1, A0=null, lastT=-1; const js=$('js'), buf0=new Uint8ClampedArray(PW*PH*4), id0=new ImageData(buf0,PW,PH);
 try{ A0=await loadPart0('assets/part0.bin'); }catch(e){ js.disabled=true; }
-// Part 2 (te2rb, 26.5-56 s) in JS: 0x36250 pass (te2rb.js + recompiled poly_gen/fill_gen) + compositing (te2rbfx.js, flash via stretch_gen). Pure function of t, ~10 ms/frame.
+// Part 2 (te2rb, 26.5-56 s) in JS: 0x36250 pass (te2rb.js + raster.js) + compositing (te2rbfx.js). Pure function of t, ~10 ms/frame.
 let T2=null, S2=null, FX2=null, st2=null; const buf2=new Uint8ClampedArray(PW*PH*4), id2=new ImageData(buf2,PW,PH), surf2=new Uint32Array(PW*PH);
 const infl=async u=>new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 (async()=>{ try{ const [{Te2rb},fxm]=await Promise.all([import('./te2rb.js'),import('./te2rbfx.js')]);

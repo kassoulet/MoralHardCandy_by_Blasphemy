@@ -1,7 +1,7 @@
 // te2rb (part 2) compositing after the 0x36250 pass, port of 0x29da0 (non-flash branch): background frame sprite 0x31030 (row fn A 0x82e05),
 // palette filter 0x43990 + 8bpp additive blit 0x30e30 (row fn 0x83155) of the 218x218 halo, two scan-bar sprites tiled with 0x31030 (row fn B 0x82f07, table T) into a
 // 431-px-wide view of the surface (x offset 40). Surface = Uint32Array 512x256, byte order B,G,R,X (little-endian 0xXXRRGGBB).
-import {stretch} from './stretch_gen.js';
+import {stretchBlit,addSat} from './raster.js';
 const f=Math.fround, W=512, H=256, START=26.5;
 // music events of part 2 (handler 0x2a410, args = the double at part+0x34): 0x500 sets part+0x24 (halo factor 0.67) and starts a flash, 0x600 clears +0x24 and starts a flash.
 // Times are the raw arg doubles captured from the emulator (float32-precision values), re/probe_events.py.
@@ -49,28 +49,22 @@ function bars(surf,tp,fx){
     for(let x=rem;x<431;x+=w) sprite(surf,fx.dna,x,y,o,40,431,fx.T);
   }
 }
-// flash branch (0x29fea..0x2a28b), runs while f32((t-start)*1.2)<1: a 256-entry gray palette from a 5-term sin/cos sum is stretched (row fn 0x827b2, additive nearest) over the whole
-// surface by 0x2fdb0/0x2f8e0 (recompiled: stretch_gen.js). Own flat memory: surface 0x1000, stack 0x1f0000, views 0x1e0000.
-const SURF=0x1000,STK=0x1f0000,VD=0x1e0000,VS=0x1e0040,PAL=0x1e1000,fm=new DataView(new ArrayBuffer(1<<21));
-fm.setFloat64(0x102b2e,0.5,true); fm.setFloat64(0x102b36,65536,true); fm.setFloat64(0x102b3e,-1,true);   // the doubles 0x2f8e0 reads from the data section
-const stretchRow=(m,id,a)=>{ if(id!==0x827b2) throw new Error('row fn '+id.toString(16));
-  const [dst,src,sx0,sy0,dx,dy,w,h,dp,sp]=[0,1,2,3,4,5,6,7,8,9].map(i=>m.getInt32(a+4*i,true)); let sy=sy0>>>0;
-  for(let y=0,d=dst;y<h;y++,d+=dp-4*w,sy=(sy+dy)>>>0){ const row=src+(sy>>>16)*sp; let sx=sx0>>>0;
-    for(let x=0;x<w;x++,d+=4,sx=(sx+dx)>>>0){ const a_=m.getUint32(d,true),b=m.getUint32(row+(sx>>>16)*4,true); let r=0;
-      for(let k=0;k<32;k+=8) r|=Math.min(255,(a_>>>k&255)+(b>>>k&255))<<k; m.setUint32(d,r>>>0,true);} } };
+// flash branch (0x29fea..0x2a28b), runs while f32((t-start)*1.2)<1: a 256-entry gray palette from a 5-term sin/cos sum, seen as a 1x256 image, is stretched
+// by 0x2fdb0/0x2f8e0 (raster.js stretchBlit, centre (256,128), scale (512,1)) over the whole surface with row fn 0x827b2 (nearest texel, saturated add).
+const PALV={w:1,h:256,pitch:1}, SURFV={w:W,h:H,pitch:W};
 function flash(surf,tp,fade){
-  const P=[8.521,9.331,24.5421,28.5621,10.4721].map(c=>tp*c);
+  const P=[8.521,9.331,24.5421,28.5621,10.4721].map(c=>tp*c), pal=new Uint32Array(256);
   for(let i=0;i<256;i++){
     const e=[Math.sin(i*0.075+P[0]),Math.cos(i*0.213-P[1]),Math.cos(i*2.178-P[2]),Math.sin(i*2.805+P[3]),Math.sin(i*4.23-P[4])];
     let v=(0.5-fade)+0.1*e[0]; v+=0.1*e[1]; v+=0.1*e[2]; v+=0.1*e[3]; v+=0.1*e[4];
-    v=Math.trunc(v*255); v=v<=0?0:v>=255?255:v; const g=Math.trunc(v*0.22); fm.setUint32(PAL+4*i,(g<<16|g<<8|g)>>>0,true);
+    v=Math.trunc(v*255); v=v<=0?0:v>=255?255:v; const g=Math.trunc(v*0.22); pal[i]=(g<<16|g<<8|g)>>>0;
   }
-  new Uint32Array(fm.buffer,SURF,W*H).set(surf);
-  const view=(a,w,h,p,b)=>{fm.setInt32(a,w,true);fm.setInt32(a+4,h,true);fm.setInt32(a+8,p,true);fm.setInt32(a+0x10,b,true);};
-  view(VS,1,256,4,PAL); view(VD,W,H,W*4,SURF);
-  const sp=STK; fm.setInt32(sp,0,true); [256,128,512,1].forEach((v,i)=>fm.setFloat32(sp+4+4*i,v,true)); fm.setInt32(sp+20,0x827b2,true);
-  stretch(fm,VD,sp,stretchRow,VS);
-  surf.set(new Uint32Array(fm.buffer,SURF,W*H));
+  // 0x827b2: for each destination pixel, add the source texel at (u>>16, v>>16), 16.16 steps (du, dv)
+  stretchBlit(SURFV,PALV,256,128,512,1,(start,u0,v0,du,dv,w,h)=>{
+    let v=v0>>>0;
+    for(let y=0;y<h;y++,v=(v+dv)>>>0){ const srow=(v>>>16)*PALV.pitch; let u=u0>>>0, d=start+y*W;
+      for(let x=0;x<w;x++,d++,u=(u+du)>>>0) surf[d]=addSat(surf[d],pal[srow+(u>>>16)]); }
+  });
 }
 // state: {pal24: part+0x24 flag (selects the filter factor), } ; frame must already hold the 0x36250 output
 export function compose(surf,t,fx,st={}){

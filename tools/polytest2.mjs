@@ -1,8 +1,8 @@
 // node tools/polytest2.mjs re/golden/poly   - our own polygon items (re/te2rb_poly.py) rendered by the recompiled 0x40660 vs the emulator's per-item changed pixels
 import fs from 'fs';
-import {poly} from '../web/poly_gen.js';
-import {setupMem,SURF,spanFn,TEXB} from '../web/poly.js';
-import {buildItem} from '../web/poly.js';
+import {poly} from '../re/oracle/poly_gen.js';
+import {setupMem,SURF,spanFn,TEXB} from '../re/oracle/poly.js';
+import {buildItem} from '../re/oracle/poly.js';
 const dir=process.argv[2]||'re/golden/poly';
 const L=JSON.parse(fs.readFileSync(dir+'/mine.json')); const tex=fs.readFileSync(dir+'/tex.bin');
 const {m,mem}=setupMem(tex); const surf32=new Uint32Array(mem,SURF,512*256);

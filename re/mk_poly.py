@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""mk_poly.py [poly_40660.dis] > ../web/poly_gen.js
+"""mk_poly.py [poly_40660.dis] > oracle/poly_gen.js (offline oracle, not shipped)
 Static recompile of the te2rb textured-polygon scan converter 0x40660 (objdump listing of 0x40660..0x41730) into JS.
 Not a hand port: every x86/x87 instruction becomes one JS statement (registers = int32 vars, memory = DataView, x87 stack = array).
 x87 model: the function runs with CW=0x0b3f (64-bit mantissa, round UP): arithmetic is done in doubles (nearest), stores to float32
