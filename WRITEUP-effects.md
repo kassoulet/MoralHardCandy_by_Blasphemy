@@ -33,7 +33,8 @@ Two things give the demo its look. First, almost every part is a **3DS scene pla
 Current numbers are in the README's exactness table; in short (2026-12-17):
 * Whole demo: the static recompile is bit-exact against the original under emulation on all 6369 frames (25 fps grid, real x87 control word 0x127f); it is the reference the readable port is diffed against, and the player still uses it for the parts not ported yet.
 * Part 1 (`web/part0.js`): 664/664 frames exact. Part 2 te2rb (`web/te2rb.js`, `web/te2rbfx.js`, `web/raster.js`): 737/737 frames exact (736/736 after a seek with one warm-up frame).
-* Part 3 and parts 4-14: not ported to the real precision yet (the old `web/part3.js` matched a 24-bit-FPU capture that is not the real run).
+* Part 3 (`web/part3.js`): 480/480 frames exact.
+* Parts 4-14: not ported yet.
 
 ## Part 1 (title), decoded and ported bit-exact
 Layers, in order, on a 512x256 surface: graybg.png; the column streaks (each column's byte v[x] multiplies the background, `dst*v>>8`, v = clamp(255*(0.1 * sum of five sin/cos terms of x and time + (min(0.01491 t,3) - 0.3)))); the logo2 sprite faded in from 2 s (opacity min(1,(t-2)*0.03822)*0.3, applied through a 256x256 blend table); the mhcbox frame on top. The JS port (`web/part0.js`) matches 132 of 133 stepped golden frames byte for byte and the last differs by 1 in 246 bytes.

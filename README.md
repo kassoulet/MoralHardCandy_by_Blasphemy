@@ -1,12 +1,12 @@
 # moral hard candy (Blasphemy, Summer Encounter 1999) - web port (readable JS port in progress, recompile for the rest)
 
-> **Work in progress:** the player shows the readable JavaScript port for 0-56 s (parts 1-2, bit-exact) and still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction) for the rest, which is not a real port. The recompile will stay in `re/` only as a reference once every part is ported.
+> **Work in progress:** the player shows the readable JavaScript port for 0-75.2 s (parts 1-3, bit-exact) and still runs a *mechanical translation* of the original machine code (static recompile, one JS line per x86 instruction) for the rest, which is not a real port. The recompile will stay in `re/` only as a reference once every part is ported.
 
 Original: `CANDYD.EXE` (DOS) / `CANDYW.EXE` (Windows), `CANDY.DAT`, `7KINGSI2.XM` (patched release: see `PATCH.TXT`). Canonical for the RE: the DOS build (PMODE/W, Watcom C++, MIDAS, VESA, PIT clock).
 
 ## Player
 `cd web && python3 -m http.server 8000`. 4:3 (the demo's 512x256 picture letterboxed in 512x384, shown at an integer scale without resampling), play/pause (`p`/space), seek (slider, arrows, Home), fullscreen (`f`).
-Pictures are computed live, none is stored: frame k = floor(t/0.04) of the original's 25 fps grid. **Readable JS port** (checkbox, default) for parts 1-2 (frames 0-1400, 0-56 s): `part0.js`, `te2rb.js` + `te2rbfx.js` + `raster.js`; the **static recompile** (`web/rc.js` + `web/recompile/`, 1-4 Web Workers from checkpoints) for the parts not ported yet (from 56 s). The 0.2 s golden webp frames of earlier versions are gone.
+Pictures are computed live, none is stored: frame k = floor(t/0.04) of the original's 25 fps grid. **Readable JS port** (checkbox, default) for parts 1-3 (frames 0-1880, 0-75.2 s): `part0.js`, `te2rb.js` + `te2rbfx.js` + `raster.js`, `part3.js`; the **static recompile** (`web/rc.js` + `web/recompile/`, 1-4 Web Workers from checkpoints) for the parts not ported yet (from 75.24 s). The 0.2 s golden webp frames of earlier versions are gone.
 `node tools/fftest.mjs DIR [T1,T2..]` (snap Firefox, WebDriver BiDi): seek to each T, compare the canvas with the reference frame (DIR = `re/gold.py` output or `tools/rcframes.mjs` output), then play/pause. `tools/uitest.mjs` needs Chrome (not on this machine, not run).
 
 ## What is exact and what is not (honest section)
@@ -18,9 +18,9 @@ References: the original code under Unicorn (`re/gold.py`, real x87 control word
 | Part 1 in JS (`web/part0.js`, frames 0-663, t<=26.52) | **664/664 frames exact** vs the recompile (`node tools/portvsrc.mjs RC part0 0 663`), 2.9 ms/frame in node. Not traced: why the 1-pixel border stays black. |
 | Part 2 te2rb in JS (`web/te2rb.js`, `web/te2rbfx.js`, `web/raster.js`; frames 664-1400, t=26.56..56.0) | **737/737 frames exact** vs the recompile, each frame drawn over the previous one as the original does (`node tools/portvsrc.mjs RC te2rb 664 1400`), 7.5-8.5 ms/frame in node; **736/736** when every frame is drawn after a seek with one warm-up frame from black (`COLD=1`, frames 665-1400). The geometry follows the x87 code at the real 53-bit precision (floats rounded only at the original's stores); sin/cos/atan2 are the correctly rounded `web/libm.mjs` (what glibc gives under the emulator). One constant read from the original rather than derived: the tube node matrix noise term -5.0065154e-8. |
 | Rasterizers (`web/raster.js`: flat 0x3fd50, textured 0x40660, stretch 0x2f8e0) | readable ports, **0 differences** against the instruction-level recompiles of these routines (`re/oracle/*_gen.js`, offline) over 1.65 M span calls: every polygon of 74 part-2 and 20 part-3 frames, 6000 random polygons, 2001 stretch cases (`node tools/rastertest.mjs`). |
-| Part 3 (`web/part3.js`, 56-75.2 s) | **not exact against the real run, not used by the player**: written against the old harness (x87 at 24 bits, 0.2 s grid), where it matched all 96 frames. Its rework to 53-bit precision on the 25 fps grid has started (notes, session 15). |
-| Other 11 parts | no readable port yet; the player shows the recompile. |
-| Old harness goldens (`re/harness.py`, 0.2 s, CW=0) | **not the real run**: the snapshot was restored without FPU state, so the x87 ran at 24 bits. `tools/te2rbfull.mjs`, `p3full.mjs`, `part0test.mjs` still compare against them (measured: part 2 now differs on 147/147 of its 0.2 s frames, as expected since it follows the real precision; part 3 still matches its 96/96). |
+| Part 3 in JS (`web/part3.js` + `raster.js`; frames 1401-1880, t=56.04..75.2) | **480/480 frames exact** vs the recompile (`node tools/portvsrc.mjs RC part3 1401 1880`), 14.5 ms/frame in node averaged over the part (26.8 averaged over frames 1401-1420 alone, a separate run; cost per seek not measured). Object state also checked against the original's own fields through a hook on 0x2af00: 480/480 identical. |
+| Parts 4-14 (frames 1881-6368) | no readable port yet; the player shows the recompile. |
+| Old harness goldens (`re/harness.py`, 0.2 s, CW=0) | **not the real run**: the snapshot was restored without FPU state, so the x87 ran at 24 bits. `tools/te2rbfull.mjs`, `p3full.mjs`, `part0test.mjs` still compare against them (measured: part 2 now differs on 147/147 of its 0.2 s frames, as expected since it follows the real precision; the part-3 harness tools were removed). |
 | `CANDY.DAT` container (`re/extract_dat.py`) | **exact**: 85 files extracted (59 PNG, 6 JPEG, 14 3DS, font) |
 | Unpacking of `CANDYD.EXE` (`re/unpack_*.py`) | **exact** (the stub's own loader run under Unicorn) |
 | Part table (14 parts) | positions read from the EXE; times derived from the XM; files from a static string scan (`re/partmap.py`) |
@@ -34,7 +34,7 @@ See `re/NOTES.md` (running log), `WRITEUP-asm.md`, `WRITEUP-effects.md`.
 
 
 ## Seek
-Parts 1-2: frame k is a function of k alone, except that part 2 never clears its target (a pixel in a rare crack between dome polygons keeps the previous frame's value): the player draws frame k over k-1 and, after a seek, renders one warm-up frame first (exact on all part-2 frames, see the table). The recompile seeks from checkpoints every 100 frames.
+Part 3: the object state is replayed from the part's first frame (no geometry), the picture is a function of it. Parts 1-2: frame k is a function of k alone, except that part 2 never clears its target (a pixel in a rare crack between dome polygons keeps the previous frame's value): the player draws frame k over k-1 and, after a seek, renders one warm-up frame first (exact on all part-2 frames, see the table). The recompile seeks from checkpoints every 100 frames.
 
 ## Size note
 `web/recompile/` is 38 MB (generated code 5.9 MB, boot snapshot 5 MB, 63 checkpoints as page deltas 26 MB); it goes away part by part as the readable port replaces it.
