@@ -6,6 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>moral hard candy - the effects</title>
   <style>
+    /* Default styles provided by pandoc.
+    ** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+    */
     code{white-space: pre-wrap;}
     span.smallcaps{font-variant: small-caps;}
     div.columns{display: flex; gap: min(4vw, 1.5em);}
@@ -44,7 +47,7 @@
   </style>
 </head>
 <body>
-<nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/placeholder/mhc">README on GitHub</a></nav>
+<nav id="wunav"><a href="../index.html">&larr; the demo</a> <a href="WRITEUP-asm.html">asm</a> <a href="WRITEUP-effects.html">effects</a> <a href="https://github.com/kassoulet/MoralHardCandy_by_Blasphemy">README on GitHub</a></nav>
 <nav id="TOC" role="doc-toc">
 <ul>
 <li><a href="#moral-hard-candy---the-effects"
@@ -210,11 +213,10 @@ out over streaked checkers</td>
 </tr>
 </tbody>
 </table>
-<p>(The descriptions come from the captured frames,
-<code>web/assets/gold/</code>; the "files" column is a static
-string-reference scan of each part's own functions, not a trace of what
-is drawn, so a file listed may be used by the neighbouring part sharing
-a function.)</p>
+<p>(The descriptions come from the frames captured under emulation; the
+"files" column is a static string-reference scan of each part's own
+functions, not a trace of what is drawn, so a file listed may be used by
+the neighbouring part sharing a function.)</p>
 <h2 id="look">Look</h2>
 <p>Two things give the demo its look. First, almost every part is a
 <strong>3DS scene played with its keyframes</strong> (camera path,
@@ -227,30 +229,20 @@ drawn through horizontal-line distortion and cross-fades, the "video
 noise" strips visible on the harbour and walking parts.</p>
 <h2 id="how-the-port-stands-what-is-exact-what-is-not">How the port
 stands (what is exact, what is not)</h2>
+<p>Current numbers are in the README's exactness table; in short
+(2026-12-17):</p>
 <ul>
-<li>Golden frames: exact. <code>web/assets/gold/g%04d.webp</code> are
-the frames the original's own code produced under emulation (the 32 bpp
-surface it renders, lossy webp for size), one every 0.2 s of demo time,
-stepped in order from 0 with the music-row events fed as the MIDAS
-callback would. They are the original's output, but rendered in 0.2 s
-steps: the demo keeps frame-to-frame state, so a continuous 25/50 fps
-run draws different intermediate states (a re-render of t=70 s alone
-differs from the same t reached through the stepped sequence).</li>
-<li>Part 1 (title) in JS (<code>web/part0.js</code>):
-<strong>approximate</strong>. Black surface, <code>logo2.png</code>
-(300x90) at (106,83), premultiplied alpha, times a fade curve. The fade
-is a table fitted to the golden frames (it is a function of the demo
-time, near-linear with a kink at about 3 s and 18 s), not derived from
-the code. Mean absolute difference inside the logo box against the
-golden frames: 0.2 at 2 s, 0.5 at 6 s, 1.5 at 10 s, 2.2 at 14 s, 4.0 at
-18 s, 5.1 at 20 s (levels 0-255; the original also draws vertical
-streaks that are not modelled, and after about 21 s it adds more).
-<code>node tools/part0test.mjs</code> prints these.</li>
-<li>Everything else: not ported. A bit-exact JS version means porting
-the whole software rasteriser and the 3DS keyframe player; the original
-code is available as readable disassembly (<code>re/dis.sh</code>) and
-the emulator gives golden output to diff against, but that is a larger
-job than one session.</li>
+<li>Whole demo: the static recompile is bit-exact against the original
+under emulation on all 6369 frames (25 fps grid, real x87 control word
+0x127f); it is the reference the readable port is diffed against, and
+the player still uses it for the parts not ported yet.</li>
+<li>Part 1 (<code>web/part0.js</code>): 664/664 frames exact. Part 2
+te2rb (<code>web/te2rb.js</code>, <code>web/te2rbfx.js</code>,
+<code>web/raster.js</code>): 737/737 frames exact (736/736 after a seek
+with one warm-up frame).</li>
+<li>Part 3 and parts 4-14: not ported to the real precision yet (the old
+<code>web/part3.js</code> matched a 24-bit-FPU capture that is not the
+real run).</li>
 </ul>
 <h2 id="part-1-title-decoded-and-ported-bit-exact">Part 1 (title),
 decoded and ported bit-exact</h2>
