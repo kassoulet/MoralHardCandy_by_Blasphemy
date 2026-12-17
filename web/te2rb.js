@@ -38,7 +38,7 @@ const ry=a=>{const [s,c]=sc(a),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};
 const trans=(x,y,z)=>{const m=mid();m[12]=x;m[13]=y;m[14]=z;return m;};
 // Watcom asin 0x55142 = atan2(x, sqrt(1-x*x)); acos 0x54ebc = pi/2 - asin(x) (its tbyte pi/2 equals the double pi/2)
 const asin=x=>xatan2(x,Math.sqrt(1-x*x)), acos=x=>PIH-asin(x);
-function viewMatrix(pos,tgt,roll){
+export function viewMatrix(pos,tgt,roll){
   const [px,py,pz]=pos,[tx,ty,tz]=tgt;
   const dx=tx-px,dy=ty-py,dz=tz-pz;
   const L=Math.sqrt((dy*dy+dx*dx)+dz*dz),H=Math.sqrt(dz*dz+dx*dx);
