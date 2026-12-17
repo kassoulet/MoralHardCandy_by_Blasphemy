@@ -1,5 +1,5 @@
 // node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the recompile player: seek to each T, wait for the frame,
-// compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output). Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
+// compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output), or GOLD/kNNNNN.bgrx.z (tools/rcframes.mjs output). Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
 import {spawn} from 'child_process';import fs from 'fs';import http from 'http';import path from 'path';import zlib from 'zlib';
 const root=new URL('../web',import.meta.url).pathname;
 const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
@@ -15,14 +15,14 @@ await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.a
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 for(let i=0;i<300&&!(await ev('window.rcReady===true'));i++)await wait(500);
 console.log('rcReady',await ev('window.rcReady===true'));
-const G=process.argv[2]+'/frames.zl',gfd=fs.openSync(G,'r'),goff=[];{let o=0;const h=Buffer.alloc(4),sz=fs.fstatSync(gfd).size;while(o+4<=sz){fs.readSync(gfd,h,0,4,o);const n=h.readUInt32LE(0);if(o+4+n>sz)break;goff.push([o+4,n]);o+=4+n;}}
+const G=process.argv[2]+'/frames.zl',HASZL=fs.existsSync(G),gfd=HASZL?fs.openSync(G,'r'):null,goff=[];{let o=0;const h=Buffer.alloc(4),sz=HASZL?fs.fstatSync(gfd).size:0;while(HASZL&&o+4<=sz){fs.readSync(gfd,h,0,4,o);const n=h.readUInt32LE(0);if(o+4+n>sz)break;goff.push([o+4,n]);o+=4+n;}}
 let bad=0;
 for(const T of (process.argv[3]||'150.0,20.0').split(',').map(Number)){
   await ev(`(()=>{const e=document.getElementById("seek");e.value=${T*10};e.dispatchEvent(new Event("input"));})()`);
   let msg='';for(let i=0;i<240;i++){await wait(500);msg=await ev('document.getElementById("msg").textContent');if(!/computing/.test(msg))break;}
   await wait(500);
   const px=await ev(`(()=>{const c=document.querySelector("canvas"),d=c.getContext("2d").getImageData(0,64,512,256).data;let s='';for(let i=0;i<d.length;i+=4)s+=String.fromCharCode(d[i],d[i+1],d[i+2]);return btoa(s);})()`);
-  const a=Buffer.from(px,'base64'),k=Math.floor(T/0.04+1e-9),[o,n]=goff[k],z=Buffer.alloc(n);fs.readSync(gfd,z,0,n,o);const g=zlib.inflateSync(z);
+  const a=Buffer.from(px,'base64'),k=Math.floor(T/0.04+1e-9);let g;if(HASZL){const [o,n]=goff[k],z=Buffer.alloc(n);fs.readSync(gfd,z,0,n,o);g=zlib.inflateSync(z);}else g=zlib.inflateSync(fs.readFileSync(`${process.argv[2]}/k${String(k).padStart(5,'0')}.bgrx.z`));
   let d=0;for(let i=0;i<512*256;i++)if(a[3*i]!==g[4*i+2]||a[3*i+1]!==g[4*i+1]||a[3*i+2]!==g[4*i])d++;
   console.log('T',T,'frame',k,'msg',JSON.stringify(msg),'differing pixels',d);if(d)bad++;
 }
