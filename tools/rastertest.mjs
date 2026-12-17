@@ -63,7 +63,7 @@ console.log(`part 2: ${n2} frames, ${polys} polygons, ${calls} span calls compar
 // 1b. part 3
 const d3=JSON.parse(fs.readFileSync('web/assets/part3.json')),fx3=parseFx(new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part3_fx.bin'))));
 const P3=new Part3(d3,fx3), R3=rig(null); let p0=polys, c0=calls, n3=0; t0=Date.now();
-for(let k=0;k<96;k+=p3Step){ n3++; R3.o32.fill(0x233854); R3.surf.fill(0x233854);
+for(let k=1401;k<=1880;k+=p3Step*5){ n3++;   // frames of the real schedule (every p3Step*0.2 s) R3.o32.fill(0x233854); R3.surf.fill(0x233854);
   for(const e of P3.faces(k)) flatCase(R3,e.vs.map(v=>({x:v.sx,y:v.sy})),P3.mat[e.li],'half',false,`part3 k=${k} face ${e.n}`);
 }
 console.log(`part 3: ${n3} frames, ${polys-p0} polygons, ${calls-c0} span calls compared (${Date.now()-t0} ms); failures so far ${fails}`);
