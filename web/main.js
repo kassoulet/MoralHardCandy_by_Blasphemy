@@ -1,5 +1,5 @@
 // main.js - player: music (libopenmpt via chiptune3), pause/seek on the music clock. Pictures computed live, never stored:
-// the readable JS port where it exists (parts 1-3, frames 0-1880, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
+// the readable JS port where it exists (parts 1-4, frames 0-2308, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
@@ -21,6 +21,11 @@ let P3=null; const surf3=new Uint32Array(PW*PH), buf3=new Uint8ClampedArray(PW*P
 (async()=>{ try{ const m=await import('./part3.js'); const [d,fx]=await Promise.all([fetch('assets/part3.json').then(r=>r.json()),infl('assets/part3_fx.bin')]);
   P3=new m.Part3(d,m.parseFx(fx)); }catch(e){ console.warn('part 3 port unavailable',e); } })();
 function renderPart3(k){ P3.render(k,surf3); for(let i=0;i<surf3.length;i++){ const p=surf3[i]; buf3[4*i]=p>>>16&255; buf3[4*i+1]=p>>>8&255; buf3[4*i+2]=p&255; buf3[4*i+3]=255; } }
+// Part 4 (frames 1881-2308, 75.24-92.32 s) in JS: part4.js (two tubes over y-files.png), stateless per frame.
+let P4=null; const surf4=new Uint32Array(PW*PH), buf4=new Uint8ClampedArray(PW*PH*4), id4=new ImageData(buf4,PW,PH);
+(async()=>{ try{ const m=await import('./part4.js'); const [d,bg]=await Promise.all([fetch('assets/part4.json').then(r=>r.json()),infl('assets/part4_bg.bin')]);
+  P4=new m.Part4(d,bg); }catch(e){ console.warn('part 4 port unavailable',e); } })();
+function renderPart4(k){ P4.render(k,surf4); for(let i=0;i<surf4.length;i++){ const p=surf4[i]; buf4[4*i]=p>>>16&255; buf4[4*i+1]=p>>>8&255; buf4[4*i+2]=p&255; buf4[4*i+3]=255; } }
 let lastK2=-1, rcmsg='';
 // part 2 on the frame grid: the target is never cleared by the original (stale pixels in rare dome cracks), so frame k is drawn over frame k-1;
 // after a seek one warm-up frame is drawn first (frames 665-1400 all exact that way, tools/portvsrc.mjs COLD=1)
@@ -40,6 +45,7 @@ function draw(){
   if(js.checked&&A0&&k<=663){ if(shown!==-1-k){ renderPart0(buf0,k*FT,A0); show(id0,-1-k); } }
   else if(js.checked&&T2&&k>=664&&k<=1400){ if(shown!==-1-k){ renderTe2rb(k); show(id2,-1-k); } }
   else if(js.checked&&P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
+  else if(js.checked&&P4&&k>=1881&&k<=2308){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
   else if(RC&&rcb.checked&&RC.ready){ const im=RC.image(RC.frameOf(t)); if(im) show(im,-100000-k); rcmsg=im?' (recompile)':' - computing frame '+k+' (recompile)...'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - not ported yet'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
