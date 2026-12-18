@@ -57,6 +57,14 @@ export function lightVolumes(surf,W,H,front,back,pal,G,buf=new Int16Array(W*H)){
     for(let k=0;k<32;k+=8) r|=Math.min(255,(d>>>k&255)+(c>>>k&255))<<k; surf[i]=r>>>0; buf[i]=0; }
   return buf;
 }
+// 0x43880: gradient of count entries from colour B to colour A (float r, g, b), from index start: d = f((A - B) * (1/count)) per channel,
+// c = f(B + 0.5), entry = trunc(c) per channel (0x4414c rounds toward zero), c = f(c + d)
+function gradient(pal,B,A,start,count){
+  const d=[0,1,2].map(i=>f((A[i]-B[i])*(1/count))), c=B.map(v=>f(v+0.5));
+  for(let i=0;i<count;i++){ pal[start+i]=((Math.trunc(c[0])&255)<<16|(Math.trunc(c[1])&255)<<8|(Math.trunc(c[2])&255))>>>0; for(let j=0;j<3;j++) c[j]=f(c[j]+d[j]); }
+}
+// the light-volume palette, rebuilt by the render each frame with the same constants: black -> (255, 156, 30) over 0..127, then -> (255, 240, 180) over 128..255
+export const VOLPAL=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[255,156,30],0,128); gradient(p,[255,156,30],[255,240,180],128,128); return p; })();
 export class Part10{
   constructor(d){
     this.cam=d.cam;
