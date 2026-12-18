@@ -236,3 +236,5 @@ export function stretchBlit(dst, src, cx, cy, sx, sy, row) {
   const bw = X1 - X0, bh = Y1 - Y0;
   if (bw > 0 && bh > 0) row(Y0 * dst.pitch + X0, u0, v0, du, dv, bw, bh);
 }
+// 0x83417: dst = paddusb((dst >> 1) & 0x7f7f7f7f, (colour >> 1) & 0x7f7f7f7f) (average of the pixel and the colour)
+export const avgSpan = colour => { const c = colour >>> 1 & 0x7f7f7f7f; return (buf, i, n) => { for (const e = i + n; i < e; i++) buf[i] = addSat(buf[i] >>> 1 & 0x7f7f7f7f, c); }; };
