@@ -18,8 +18,9 @@ function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) 
 export class Part10{
   constructor(d){
     this.cam=d.cam;
-    this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),f:new Uint16Array(b64(M.f)),
+    this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f),(M.pivot[0]||M.pivot[1]||M.pivot[2])?M.pivot.map(f):null),f:new Uint16Array(b64(M.f)),
       node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)),uv:M.uv?new Float32Array(b64(M.uv)):null}));   // one key per track in volum.3ds: static node matrices
+    // local vertices: te2rb localVertices with the keyframer pivot (nonzero on vægge01..03, wall2_01..05)
     // light index per face: local normals turned by normCols(node), fixed light (1, 0, 0) set by the init (0x366d0); the render's 0x315f0 light is not passed on
     for(const m of this.meshes){ const R=Float32Array.from(m.node); R[12]=R[13]=R[14]=0; m.li=lightIdx(xform(normals(m.local,m.f),normCols(R)),[1,0,0]); }
   }
@@ -31,8 +32,7 @@ export class Part10{
   // (items drawn by 0x3d790). te2rb face code (cull/clip/project, u/z v/z 1/z with v' = 1 - v), depth bucket scale 4096/7000 (0x36190(7000)); back faces
   // are kept, flagged (item +0x30), on the meshes the init passes to 0x322f0(1) (yver, yverarm01..05, Loft05) and dropped elsewhere; items are drawn
   // front to back (bucket 4095 first; within a bucket the last queued first).
-  // Checked against the original's 0x3c2d0/0x3d790 calls on 4145-4623: every port item is there with equal values, in the same relative order, but
-  // from frame 4195 on the original has 1 to 23 more pass-0 items per frame (3655 in all), not explained yet (re/NOTES.md, Session 24).
+  // Checked against the original's 0x3c2d0/0x3d790 calls on 4145-4623: the item lists are equal (values and order) on 479/479 frames.
   items(k){ const Ms=this.matrices(k), out=[[],[]];
     this.meshes.forEach((m,mi)=>{ const pass=m.name==='Loft05'?1:0, two=TWO.test(m.name), C=xform(m.local,Ms[mi]), uv=m.uv, q=out[pass];
       for(let j=0;j<m.f.length/3;j++){

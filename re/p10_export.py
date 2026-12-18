@@ -23,4 +23,22 @@ key=lambda n,c: [float(x) for x in sorted(tr[(45058,n,c)])[0][1]] if (45058,n,c)
 meshes=[dict(name=n,v=b64(v['v'].astype(f)),m=[float(x) for x in np.asarray(v['m'],f).ravel()],f=b64(v['f'].astype(np.uint16)),ff=b64(v['ff'].astype(np.uint8)),
              uv=b64(np.asarray(v['uv'],f)) if 'uv' in v else None,mat=b64(facemat(v)),rot=key(n,45089),pos=key(n,45088),scl=key(n,45090))
         for n,v in o.items() if isinstance(v,dict) and 'v' in v]
+# keyframer pivots (chunk 0xB013 of each 0xB002 node; nonzero on vægge01..03 and wall2_01..05)
+import struct
+d=open(H+'/golden/dat/volum.3ds','rb').read(); piv={}
+def walk(o,end):
+    while o<end:
+        cid,ln=struct.unpack_from('<HI',d,o)
+        if ln<6: break
+        if cid in (0x4D4D,0xB000): walk(o+6,o+ln)
+        elif cid==0xB002:
+            q=o+6; name=None
+            while q<o+ln:
+                c2,l2=struct.unpack_from('<HI',d,q)
+                if c2==0xB010: name=d[q+6:d.index(b'\0',q+6)].decode('latin1')
+                elif c2==0xB013: piv[name]=[float(x) for x in struct.unpack_from('<3f',d,q+6)]
+                q+=l2
+        o+=ln
+walk(0,len(d))
+for m in meshes: m['pivot']=piv.get(m['name'],[0.0,0.0,0.0])
 json.dump(dict(cam=cam,meshes=meshes,materials=MATS),open(sys.argv[1],'w'))
