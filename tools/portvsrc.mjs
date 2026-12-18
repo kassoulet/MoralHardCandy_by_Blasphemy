@@ -44,6 +44,12 @@ else if (part === 'part7') {
   const P = new Part7(JSON.parse(fs.readFileSync('web/assets/part7.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part7_bg.bin'))));
   render = t => P.render(Math.round(t / 0.04), surf);
 }
+else if (part === 'part8') {
+  const { Part8 } = await import('../web/part8.js');
+  globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
+  const P = new Part8(JSON.parse(fs.readFileSync('web/assets/part8.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part8_fx.bin'))));
+  render = t => P.render(Math.round(t / 0.04), surf);
+}
 let exact = 0, ms = 0; const bad = [];
 for (let k = K0; k <= K1; k++) {
   const t = k * 0.04;

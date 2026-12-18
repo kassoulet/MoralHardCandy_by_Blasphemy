@@ -53,7 +53,7 @@ function prepare(m){
 // back faces are queued too: as line-only items (item +0x30 set, 0x3fd20 skips the fill), except on vinduer01 (half-add material, drawn by
 // another item class without the line pass), whose back faces are filled like its front faces (both observed in the original's items)
 // 0x31030 at opacity 1: the image's drawn runs through row fn A 0x82e05, dst = ((dst*sa)>>8) + src per byte (wrapping), sa = byte 3 of the source
-function blit(surf,sp,x,y){
+export function blit(surf,sp,x,y){
   for(let yy=Math.max(0,y);yy<Math.min(256,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(512,x+sp.w);xx++){
     const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], a=s>>>24, i=yy*512+xx, d=surf[i]; let r=0;
     for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*a>>8)+(s>>>k&255))&255)<<k; surf[i]=r>>>0; }
