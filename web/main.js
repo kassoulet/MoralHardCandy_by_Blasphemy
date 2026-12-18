@@ -1,5 +1,5 @@
 // main.js - player: music (libopenmpt via chiptune3), pause/seek on the music clock. Pictures computed live, never stored:
-// the readable JS port where it exists (parts 1-5, frames 0-2824, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
+// the readable JS port where it exists (parts 1-6, frames 0-3104, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
@@ -31,6 +31,11 @@ let P5=null; const surf5=new Uint32Array(PW*PH), buf5=new Uint8ClampedArray(PW*P
 (async()=>{ try{ const m=await import('./part5.js'); const [d,fx]=await Promise.all([fetch('assets/part5.json').then(r=>r.json()),infl('assets/part5_fx.bin')]);
   P5=new m.Part5(d,fx); }catch(e){ console.warn('part 5 port unavailable',e); } })();
 function renderPart5(k){ P5.render(k,surf5); for(let i=0;i<surf5.length;i++){ const p=surf5[i]; buf5[4*i]=p>>>16&255; buf5[4*i+1]=p>>>8&255; buf5[4*i+2]=p&255; buf5[4*i+3]=255; } }
+// Part 6 (frames 2825-3104, 113.0-124.16 s) in JS: part6.js (flares, curve, tile grid over handfun2.png), stateless per frame (grid replayed from the row list).
+let P6=null; const surf6=new Uint32Array(PW*PH), buf6=new Uint8ClampedArray(PW*PH*4), id6=new ImageData(buf6,PW,PH);
+(async()=>{ try{ const m=await import('./part6.js'); const [d,fx]=await Promise.all([fetch('assets/part6.json').then(r=>r.json()),infl('assets/part6_fx.bin')]);
+  P6=new m.Part6(d,fx); }catch(e){ console.warn('part 6 port unavailable',e); } })();
+function renderPart6(k){ P6.render(k,surf6); for(let i=0;i<surf6.length;i++){ const p=surf6[i]; buf6[4*i]=p>>>16&255; buf6[4*i+1]=p>>>8&255; buf6[4*i+2]=p&255; buf6[4*i+3]=255; } }
 let lastK2=-1, rcmsg='';
 // part 2 on the frame grid: the target is never cleared by the original (stale pixels in rare dome cracks), so frame k is drawn over frame k-1;
 // after a seek one warm-up frame is drawn first (frames 665-1400 all exact that way, tools/portvsrc.mjs COLD=1)
@@ -52,6 +57,7 @@ function draw(){
   else if(js.checked&&P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
   else if(js.checked&&P4&&k>=1881&&k<=2309){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
   else if(js.checked&&P5&&k>=2310&&k<=2824){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
+  else if(js.checked&&P6&&k>=2825&&k<=3104){ if(shown!==-1-k){ renderPart6(k); show(id6,-1-k); } }
   else if(RC&&rcb.checked&&RC.ready){ const im=RC.image(RC.frameOf(t)); if(im) show(im,-100000-k); rcmsg=im?' (recompile)':' - computing frame '+k+' (recompile)...'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - not ported yet'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
