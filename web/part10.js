@@ -39,6 +39,24 @@ export function drawSpans(surf,W,H,rows,tex,bg){
         u0=f(u1); v0=f(v1); dst+=c; n-=c; } }
     if(W-x>0) surf.fill(bg,row+x,row+W); }
 }
+// 0x3e6f0: the light volumes. The context keeps two more span lists per row, the front (+0x14) and back (+0x18) spans of the volume meshes; for each
+// span the depth d = G/(1/z) (G = f(scene+0x30 * (ctx+0x424 * 65536))) is stepped like u in 0x3d520 (pieces of 16, endpoint at min(n-1, 16),
+// round to nearest) and subtracted (front) or added (back) into a 16-bit buffer, i.e. the buffer holds the thickness of the volumes along each
+// pixel's ray; then along every back span the surface gets paddusb(pal[clamp(thickness, 0, 255)]) (0x83259, MMX; 0x831f3 without MMX, not used:
+// byte [0x10c7e7] = 1) and the buffer is zeroed there.
+function stepDepth(buf,base,sp,G,sign){
+  const [x0,x1]=sp; let n=x1-x0, iz=sp[2]; const diz=sp[3]; if(n<=0) return; let a=f(G/iz), p=base+x0;
+  while(n>0){ const c=Math.min(n,16), b16=Math.min(n-1,16); iz=f(b16*diz+iz); const b=f(G/iz);
+    let acc=rne(a)|0; const step=rne((b-a)*RECIP[b16])|0; n-=c; a=b;
+    for(let i=0;i<c;i++,p++){ buf[p]=(buf[p]+sign*(acc>>16))<<16>>16; acc=(acc+step)|0; } }
+}
+export function lightVolumes(surf,W,H,front,back,pal,G,buf=new Int16Array(W*H)){
+  for(let y=0;y<H;y++) for(const sp of front[y]) stepDepth(buf,y*W,sp,G,-1);
+  for(let y=0;y<H;y++) for(const sp of back[y]) stepDepth(buf,y*W,sp,G,1);
+  for(let y=0;y<H;y++) for(const [x0,x1] of back[y]) for(let x=x0;x<x1;x++){ const i=y*W+x, v=buf[i], c=pal[v<0?0:v>255?255:v], d=surf[i]; let r=0;
+    for(let k=0;k<32;k+=8) r|=Math.min(255,(d>>>k&255)+(c>>>k&255))<<k; surf[i]=r>>>0; buf[i]=0; }
+  return buf;
+}
 export class Part10{
   constructor(d){
     this.cam=d.cam;
