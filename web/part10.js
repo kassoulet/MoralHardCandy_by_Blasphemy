@@ -13,6 +13,9 @@ const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;
 export const START=165.74, FIRST_FRAME=4145, LAST_FRAME=4623;   // parts.json: 165.74..184.94 s; a hook saw 0x27cf0 called on every frame 4145-4623
 // projection of the 3D pass: diag(2/a, 2/b) with (a, b) = (1.8181818, 0.9090909), the two floats the init passes to 0x36160 (scene +0x24/+0x28), read in 0x36250
 export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(2/f(1.8181818));m[5]=f(2/f(0.9090909));m[10]=m[15]=1;return m;})();
+// event rows (handler 0x284b0, times from the rows the hook saw): 0x2110 sets the scroll sprite flag +0x20 (time +0x24) and, with 0x2210/0x2300/0x2310/
+// 0x2320/0x2330, the effect flag +0x2c (time +0x30); 0x2210 clears +0x20
+const ROW_SCROLL=170.54, ROW_SCROLL_END=175.34, ROWS_FX=[170.54,175.34,178.54,180.14,181.74,183.34];
 const DEPTHK=f(4096/7000), TWO=/^(yver|yverarm0[1-5]|Loft05)$/;
 function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
 export class Part10{
@@ -28,6 +31,14 @@ export class Part10{
   view(k){ const fr=f((k*0.04-START)*35), c=this.cam; return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),hermite(c.roll,fr,1)[0]); }
   // per mesh: node * (view * projection), the matrix 0x31690 transforms its local vertices with
   matrices(k){ const Vp=mm(this.view(k),PROJ); return this.meshes.map(m=>mm(m.node,Vp)); }
+  // 2D layer after the 3D (render 0x27f73..): the 1024x256 sprite [obj+0x1c] at x = trunc((t - t_2110)*35 - 512), y = 0, opacity 1 (0x31030) while +0x20;
+  // the sine-table effect (0x43370 views + 0x2fdb0) while +0x2c and f((t - t_row)*1.2) < 1. The four cirkel sprites (+0x38.., opacity by the counter +0x50)
+  // and the sprites +0x70/+0x74 are never drawn in this run (their gates +0x54/+0x84 stay 0 or out of range: no 0x31030 call seen by the hook over 4145-4623).
+  overlay(k){ const t=k*0.04, out=[];
+    if(t>=ROW_SCROLL&&t<ROW_SCROLL_END) out.push({spr:'1c',x:Math.trunc((t-ROW_SCROLL)*35+-512),y:0});
+    let tr=null; for(const r of ROWS_FX) if(t>=r) tr=r;
+    if(tr!==null&&f((t-tr)*1.2)<1) out.push({fx:tr});
+    return out; }
   // the face items of the two 0x36250 passes into the 0x3c0a0 context: pass 0 = every mesh but Loft05 (items drawn by 0x3c2d0), pass 1 = Loft05 alone
   // (items drawn by 0x3d790). te2rb face code (cull/clip/project, u/z v/z 1/z with v' = 1 - v), depth bucket scale 4096/7000 (0x36190(7000)); back faces
   // are kept, flagged (item +0x30), on the meshes the init passes to 0x322f0(1) (yver, yverarm01..05, Loft05) and dropped elsewhere; items are drawn
