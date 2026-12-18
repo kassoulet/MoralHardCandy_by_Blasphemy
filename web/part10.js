@@ -18,6 +18,27 @@ export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(2/f(1.8181818));m[5]
 const ROW_SCROLL=170.54, ROW_SCROLL_END=175.34, ROWS_FX=[170.54,175.34,178.54,180.14,181.74,183.34];
 const DEPTHK=f(4096/7000), TWO=/^(yver|yverarm0[1-5]|Loft05)$/;
 function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
+// 0x3d520: draws the context's per-row span lists (an S-buffer, filled by the item functions 0x3c2d0/0x3d790) onto the 512x256 surface.
+// Row y: spans in list order, each [x0, x1, u/z, v/z, du/z, dv/z, 1/z, d(1/z), texture, ...]; the gaps before/between/after spans get the
+// colour bg (0x071020, the render's ebx) via 0x83a70; a span is drawn in pieces of at most 16 pixels with u, v exact at the piece ends
+// (u = (u/z) * K / (1/z), K = float32(texture width * 65536)) and linear inside (0x83540: 16.16 steps, texel ((u & m) >>> 14 | (v & m) >>> 6) bytes,
+// m = mask << 16, a 256x256 texture for mask 255). Rounding: fistp at the demo's CW (round to nearest even).
+const RECIP=[0,1,0.5,1/3,0.25,0.2,1/6,1/7,0.125,1/9,0.1,1/11,1/12,1/13,1/14,1/15,0.0625].map(f);   // float table 0x107a94
+const rne=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};
+export function drawSpans(surf,W,H,rows,tex,bg){
+  for(let y=0;y<H;y++){ let x=0; const row=y*W;
+    for(const s of rows[y]){ const [x0,x1]=s; if(x0-x>0) surf.fill(bg,row+x,row+x0);
+      x=x1; let n=x1-x0; if(n<=0) continue;
+      const T=tex[s[8]], K=f(T.w*65536), mask=(s[10]<<16)>>>0; let uz=s[2], vz=s[3], iz=s[6], dst=row+x0;
+      let u0=f(uz*(K/iz)), v0=f(vz*(K/iz));
+      while(n>0){ const c=Math.min(n,16);
+        const izn=iz+c*s[7], uzn=uz+c*s[4], vzn=vz+c*s[5]; iz=f(izn); const q=K/iz;
+        const u1=uzn*q, v1=vzn*q; uz=f(uzn); vz=f(vzn);
+        let ui=rne(u0)|0, vi=rne(v0)|0; const du=rne((f(u1)-u0)*RECIP[c])|0, dv=rne((f(v1)-v0)*RECIP[c])|0;
+        for(let i=0;i<c;i++){ surf[dst+i]=T.d[(((ui&mask)>>>14)|((vi&mask)>>>6))>>>2]; ui=(ui+du)|0; vi=(vi+dv)|0; }
+        u0=f(u1); v0=f(v1); dst+=c; n-=c; } }
+    if(W-x>0) surf.fill(bg,row+x,row+W); }
+}
 export class Part10{
   constructor(d){
     this.cam=d.cam;
