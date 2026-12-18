@@ -179,3 +179,18 @@ function drawLine(s32,ramp,{a,cnt,frac,xs,ys,slope}){
 
 // the pass pieces that do not depend on the Te2rb instance (used by part3.js): camera-space transform and the cull/clip/project of one face
 export const xform=Te2rb.prototype.xform, faceOf=Te2rb.prototype.face;
+// ---- load-time mesh vertices (shared by the 3DS scenes; parts 4 and 7)
+const AX=[0,2,1];   // 3DS (x, y, z) -> engine (x, z, y), rows and columns of the mesh matrix too (table 0x107968)
+// 0x315f0: p*M with the y product stored as float32 first
+export const xf315=(x,y,z,M,o,k)=>{ for(let j=0;j<3;j++) o[k+j]=((x*M[j]+f(y*M[4+j]))+z*M[8+j])+M[12+j]; };
+// Load-time local vertices (0x34ee0..0x350d4): from the 0x4160 mesh matrix R|t, inv = T(-t) * R^T * S(1/diag(R R^T)) (float32 products, mm),
+// then every 3DS vertex (axis-swapped) through 0x315f0 with inv.
+export function localVertices(V,m){
+  const R=mid(); for(let i=0;i<3;i++) for(let j=0;j<3;j++) R[4*i+j]=m[3*AX[i]+AX[j]];
+  const RT=mid(); for(let i=0;i<3;i++) for(let j=0;j<3;j++) RT[4*i+j]=R[4*j+i];
+  const P=mm(R,RT), S=mid(); S[0]=f(1/P[0]); S[5]=f(1/P[5]); S[10]=f(1/P[10]);
+  const T=mid(); T[12]=-m[9+AX[0]]; T[13]=-m[9+AX[1]]; T[14]=-m[9+AX[2]];
+  const inv=mm(mm(T,RT),S), n=V.length/3, o=new Float32Array(V.length);
+  for(let i=0;i<n;i++) xf315(V[3*i+AX[0]],V[3*i+AX[1]],V[3*i+AX[2]],inv,o,3*i);
+  return o;
+}

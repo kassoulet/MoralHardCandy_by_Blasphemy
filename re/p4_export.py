@@ -13,14 +13,11 @@ for name,key in (('pos',(45059,'Camera01',45088)),('tgt',(45060,'Camera01',45088
     cam[name]=[dict(f=float(fr[i]),v=[float(x) for x in P[i]],ti=[float(x) for x in ti[i,:3]],to=[float(x) for x in to[i,:3]]) for i in range(len(fr))]
 import base64
 b64=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
-# engine-space vertices: Tube01 = (V - t) in engine axes (x,z,y) (exact, XFORM is identity + translation 0.001);
-# Tube02 (XFORM scale 0.6456 + translation): the engine inverts its XFORM matrix by a route not traced yet ((V-t)*float(1/s) is off on 105 of 2304
-# components), so its vertices are taken from the original's memory: the inputs of 0x31690 for that mesh at frame 1881 (tools/rchook.mjs, re/NOTES.md s.18)
-def eng01():
-    V=o['Tube01']['v'][:,[0,2,1]].astype(np.float64); t=np.array(o['Tube01']['m'][3],np.float64)[[0,2,1]]; return (V-t).astype(f)
-J=json.load(open(sys.argv[2]))['1881']
-V02=np.array([e[2] for e in J if e[0]==0x44553b0],f); assert V02.shape==(768,3)
-mesh=lambda V,n: dict(v=b64(V),f=b64(o[n]['f'].astype(np.uint16)))
+# engine-space vertices: derived in the player from the raw 3DS vertices (web/te2rb.js localVertices, NOTES session 21; equal to the
+# original's 0x31690 inputs that earlier versions of this script read from memory: 0 of 2304 / 5700 components differ). XFORM_DUMP is no longer read.
+
+# raw 3DS vertices + 0x4160 matrix: web/te2rb.js localVertices derives the engine vertices (the load-time route, found in part 7)
+raw=lambda n: dict(v3=b64(o[n]['v'].astype(f)),m=[float(x) for x in np.asarray(o[n]['m'],f).ravel()],f=b64(o[n]['f'].astype(np.uint16)))
 import zlib
 from PIL import Image
 im=np.array(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'golden/dat/y-files.png')).convert('RGB'),np.uint8)   # 515x258
@@ -28,4 +25,4 @@ open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])),'part4_bg.bin'),
 # colour table of Tube02's material (256 x 0xRRGGBB by light index), read from the original's memory at frame 1881 (material +0xc;
 # builder not traced). Tube01's table is all 0.
 TB=json.load(open(sys.argv[3]))['tables']; tab02=np.array(TB[str(0x4450778)],np.uint32); assert not any(TB[str(0x4450b88)])
-json.dump(dict(cam=cam,tab02=b64(tab02),tube02=mesh(V02,'Tube02'),tube01=mesh(eng01(),'Tube01')),open(sys.argv[1],'w'),separators=(',',':'))
+json.dump(dict(cam=cam,tab02=b64(tab02),tube02=raw('Tube02'),tube01=raw('Tube01')),open(sys.argv[1],'w'),separators=(',',':'))

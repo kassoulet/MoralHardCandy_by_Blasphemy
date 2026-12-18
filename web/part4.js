@@ -5,7 +5,7 @@
 //   normCols(view) (0x3b090, 0x3b170, 0x315f0); 0x347e0 light index of Tube02 per frame; 0x36250 pass: faces culled/clipped/projected/depth-sorted
 //   (te2rb.js face code), Tube02 with span 0x83301 (saturated add of its colour table), Tube01 with span 0x83417 (halve dst, add halved colour;
 //   its table is all 0, so its light index does not matter).
-import {hermite,viewMatrix,mm,xform,faceOf} from './te2rb.js';
+import {hermite,viewMatrix,mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
 import {flatPoly,addSpan} from './raster.js';
 const f=Math.fround;
@@ -21,7 +21,7 @@ export const halveAddSpan = colour => { const c=colour>>>1&0x7f7f7f7f; return (b
 export class Part4{
   constructor(d,bg){
     this.cam=d.cam; this.depthK=f(4.096); this.bg=bg;   // depth scale 4096/1000 (bucket order of the original's items matches only with it); bg: RGB 515x258
-    const mesh=m=>({v:new Float32Array(b64(m.v)),f:new Uint16Array(b64(m.f))});
+    const mesh=m=>({v:localVertices(new Float32Array(b64(m.v3)),m.m.map(f)),f:new Uint16Array(b64(m.f))});   // engine vertices from the 3DS ones (load-time route)
     this.t02=mesh(d.tube02); this.t01=mesh(d.tube01); this.n02=normals(this.t02.v,this.t02.f);
     this.tab02=new Uint32Array(b64(d.tab02));
   }
