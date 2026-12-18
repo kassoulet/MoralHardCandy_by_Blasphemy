@@ -29,6 +29,7 @@ const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;
 
 export const START=124.14, FIRST_FRAME=3105, LAST_FRAME=3704;   // last frame measured: the last call of 0x295c0 (hook)
 const ROW_CAM2=136.94, ROW_CAM3=141.74;   // music rows 0x1a20 and 0x1b20 (re/golden/rows.json)
+const ROW_1920=132.14, ROW_1A2A=137.94, ROW_1A2F=138.44, ROW_1B10=140.14;   // the other rows the event handler 0x29500 reacts to
 // spins set by the init 0x28c70 (doubles at obj+0x70 phase, +0xa8 rate): mesh -> [phase, rate]; angle = float32(dT*rate + phase), ry (0x3abc0)
 const SPIN={Cylinder01:[12.3,0.441],Tube07:[43.2,-0.645],Tube16:[74.5,0.346],Tube17:[34.5,-0.576],Tube18:[98.5,-0.234],Tube19:[23.4,0.765],Tube20:[34.4,-0.315]};
 const ry=a=>{const s=f(xsin(a)),c=f(xcos(a)),m=new Float32Array(16);m[0]=c;m[2]=-s;m[5]=1;m[8]=s;m[10]=c;m[15]=1;return m;};
@@ -39,7 +40,7 @@ function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) 
 // edge e of face j is drawn when no face shares it, or when the face across has a higher index and the angle between the two face normals
 // (acos of the normalised dot product, Watcom acos 0x54ebc) exceeds 0.5 rad.
 function prepare(m){
-  if(m.name==='Tube15') for(let j=0;j<m.f.length;j+=3){ const a=m.f[j+1]; m.f[j+1]=m.f[j+2]; m.f[j+2]=a; }
+  if(m.name==='Tube15'){ m.f0=m.f.slice(); for(let j=0;j<m.f.length;j+=3){ const a=m.f[j+1]; m.f[j+1]=m.f[j+2]; m.f[j+2]=a; } }   // face normals (light) keep the original winding
   const V=m.local, N=normals(V,m.f), nf=m.f.length/3, pk=a=>V[3*a]+','+V[3*a+1]+','+V[3*a+2], E=new Map();
   for(let j=0;j<nf;j++) for(let e=0;e<3;e++){ const a=pk(m.f[3*j+e]), b=pk(m.f[3*j+(e+1)%3]), k=a<b?a+'|'+b:b+'|'+a; if(!E.has(k)) E.set(k,[]); E.get(k).push(j); }
   m.edges=new Uint8Array(nf);
@@ -51,10 +52,17 @@ function prepare(m){
 }
 // back faces are queued too: as line-only items (item +0x30 set, 0x3fd20 skips the fill), except on vinduer01 (half-add material, drawn by
 // another item class without the line pass), whose back faces are filled like its front faces (both observed in the original's items)
+// 0x31030 at opacity 1: the image's drawn runs through row fn A 0x82e05, dst = ((dst*sa)>>8) + src per byte (wrapping), sa = byte 3 of the source
+function blit(surf,sp,x,y){
+  for(let yy=Math.max(0,y);yy<Math.min(256,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(512,x+sp.w);xx++){
+    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], a=s>>>24, i=yy*512+xx, d=surf[i]; let r=0;
+    for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*a>>8)+(s>>>k&255))&255)<<k; surf[i]=r>>>0; }
+}
 const DEPTHK=f(4096/1200);   // far distance 1200 (init: 0x36190 with 1200.0)
 export class Part7{
-  constructor(d,bg){
-    this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const r=Math.min(255,Math.trunc(0.35*i)),g=Math.min(255,Math.trunc(0.19*i)),b=Math.min(255,Math.trunc(0.041*i)); this.ramp[i]=((r<<16|g<<8|b)&0xfefeff)>>>0;}   // 0x2fe70(0.35, 0.19, 0.041)
+  constructor(d,fx){
+    const bg=fx; let o=512*256*3; this.spr={}; for(const s of d.sprites||[]){ const n=s.w*s.h; this.spr[s.off]={w:s.w,h:s.h,d:new Uint32Array(fx.slice(o,o+4*n).buffer),m:fx.slice(o+4*n,o+5*n)}; o+=5*n; }
+    this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const r=Math.min(255,Math.trunc(f(0.35)*i)),g=Math.min(255,Math.trunc(f(0.19)*i)),b=Math.min(255,Math.trunc(f(0.041)*i)); this.ramp[i]=((r<<16|g<<8|b)&0xfefeff)>>>0;}   // 0x2fe70(0.35, 0.19, 0.041)
     this.cams=d.cams; this.bg=bg; this.tables=(d.tables||[]).map(s=>new Uint32Array(b64(s)));
     this.meshes=(d.meshes||[]).map(M=>prepare({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),node:M.rot?nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)):null,f:new Uint16Array(b64(M.f)),ff:new Uint8Array(b64(M.ff)),mat:new Uint8Array(b64(M.mat)),table:M.table})); }
   camera(t){ return t>=ROW_CAM3?'Camera03':t>=ROW_CAM2?'Camera02':'Camera01'; }
@@ -70,12 +78,19 @@ export class Part7{
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n);
     return q; }
   // light index per face (0x347e0): local face normals (0x34150) turned by normCols of the node matrix (no spin), dotted with the fixed light (1, 0, 0)
-  lightIdx(){ return this.li??=this.meshes.map(m=>{ const R=Float32Array.from(m.node); R[12]=R[13]=R[14]=0; return lightIdx(xform(normals(m.local,m.f),normCols(R)),[1,0,0]); }); }
+  lightIdx(){ return this.li??=this.meshes.map(m=>{ const R=Float32Array.from(m.node); R[12]=R[13]=R[14]=0; return lightIdx(xform(normals(m.local,m.f0||m.f),normCols(R)),[1,0,0]); }); }
   render(k,surf){
     const W=512,H=256,bg=this.bg, S={buf:surf,w:W,h:H,pitch:W}, LI=this.lightIdx();
     for(let i=0;i<W*H;i++) surf[i]=(bg[3*i]<<16|bg[3*i+1]<<8|bg[3*i+2])>>>0;   // 0x43590
     for(const it of this.items(k)){ const m=this.meshes[it.mi], c=this.tables[m.table][LI[it.mi][it.j]];
-      if(!it.back||m.table===1) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),m.table===1?halfAddSpan(c):addSpan(c)); if(m.table!==1) wire(it.vs,this.ramp,surf); }   // no lines on vinduer01 (half-add material: observed, the reason is not traced)
+      if(!it.back||m.table===1) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),m.table===1?halfAddSpan(c):addSpan(c),it.back); if(m.table!==1) wire(it.vs,this.ramp,surf); }   // no lines on vinduer01 (half-add material: observed, the reason is not traced)
+    // sprites (0x31030, opacity 1) by the event flags of 0x29500
+    const t=k*0.04, sp=(key,x,y)=>blit(surf,this.spr[key],x,y);
+    if(t<ROW_CAM2) sp('38',0,0);                                  // +0x3c: set by the init, cleared by 0x1a20
+    if(t>=ROW_CAM3) sp('40',0,0);                                 // +0x44: set by 0x1b20
+    const c=this.spr['48'], cx=(W-c.w)>>1, cy=(H-c.h)>>1;
+    if(t<ROW_1B10){ if(t>=ROW_CAM2) sp('48',cx-160,cy); if(t>=ROW_1A2A) sp('48',cx,cy); if(t>=ROW_1A2F) sp('48',cx+160,cy); }   // +0x4c/+0x4d/+0x4e
+    if(t>=ROW_1920) sp(t>=ROW_CAM3?'ec':t>=ROW_CAM2?'e8':'e4',0,0);   // caption of camera index +0xf0
     for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;
     return surf;
   }
