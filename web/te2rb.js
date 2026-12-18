@@ -81,12 +81,12 @@ export class Te2rb{
     return q.filter(e=>e.idx>=0&&e.idx<4096);
   }
   // cull, outcode, clip, project: one queued face or null
-  face(P,tex,fl=0,sc=f(f(4096)/f(88000))){
+  face(P,tex,fl=0,sc=f(f(4096)/f(88000)),keepBack=false){
     const p0=P[0].c,p1=P[1].c,p2=P[2].c;
     const e=[0,1,2].map(k=>f(p1[k]-p0[k])),d=[0,1,2].map(k=>f(p2[k]-p0[k]));
     const n=[f(e[1]*d[2]-d[1]*e[2]),f(e[2]*d[0]-d[2]*e[0]),f(e[0]*d[1]-d[0]*e[1])];   // 0x32db0: float32 normal, facing test in double
     const dot=(n[1]*p0[1]+n[0]*p0[0])+n[2]*p0[2];
-    if(dot<0)return null;
+    if(dot<0&&!keepBack)return null;   // keepBack: part 7 queues back faces too, as line-only items
     const cs=P.map(p=>code(p.c));
     if(cs[0]&cs[1]&cs[2])return null;
     if(cs[0]|cs[1]|cs[2]){P.forEach((p,i)=>p.fl=(fl>>i)&1); P=clip(P); if(!P)return null;}
@@ -96,7 +96,7 @@ export class Te2rb{
       if(tex){const k=f(f(0.01)/p.c[2]);v.iz=k;v.uz=f(k*p.uv[0]);v.vz=f(k*p.uv[1]);} return v;});
     const dep=f(((p(P,0)+p(P,1))+p(P,2))*f(1/3));   // 0x340a0
     const idx=rint(4095-dep*sc);
-    return {idx,vs,fl};
+    return {idx,vs,fl,back:dot<0};
   }
   // render one frame t into surf (Uint32Array 512x256, the 0x36250 pass; target not cleared by the original, every pixel is covered by the dome)
   // The original never clears the target: a pixel the dome's rasterizer leaves uncovered (rare cracks between polygons) keeps the previous frame's final pixel.
@@ -137,9 +137,10 @@ function clip(poly_){
 }
 // ---- wire: 0x3fcb0 (edges with flag bit) -> 0x300a0 clip+DDA setup -> 0x2ff80 AA additive line
 export let WIRELOG=null;
-function wire(vs,ramp,s32){
+// both: part 7's line pass draws edge i only when both of its vertices carry the flag
+export function wire(vs,ramp,s32,both=false){
   const n=vs.length;
-  for(let i=0;i<n;i++) if(vs[i].fl){const a=vs[i],b=vs[(i+1)%n]; const r=setup(a.sx,a.sy,b.sx,b.sy); if(r){if(WIRELOG)WIRELOG.push(r);drawLine(s32,ramp,r);}}
+  for(let i=0;i<n;i++) if(vs[i].fl&&(!both||vs[(i+1)%n].fl)){const a=vs[i],b=vs[(i+1)%n]; const r=setup(a.sx,a.sy,b.sx,b.sy); if(r){if(WIRELOG)WIRELOG.push(r);drawLine(s32,ramp,r);}}
 }
 const cl=(v,hi)=>{v=v<=1?1:v;return v>=hi?hi:v;};
 function clipLine(A,B,C,D,w,h){

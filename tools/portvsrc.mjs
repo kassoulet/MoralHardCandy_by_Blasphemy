@@ -1,5 +1,5 @@
 // node tools/portvsrc.mjs RCDIR PART K0 K1 : readable port frames vs the recompile's frames (tools/rcframes.mjs output), frame k at t = k*0.04 (gold.py schedule).
-// PART = te2rb (part 2: chained, each frame starts from the previous port frame; the first one from the recompile's frame K0-1) | part0 | part3 (frames 1401-1880) | part4 (1881-2308) | part5 (2310-2824) | part6 (2825-3104)
+// PART = te2rb (part 2: chained, each frame starts from the previous port frame; the first one from the recompile's frame K0-1) | part0 | part3 (frames 1401-1880) | part4 (1881-2308) | part5 (2310-2824) | part6 (2825-3104) | part7 (3105-3704)
 // COLD=n (te2rb): every frame is rendered after a seek, i.e. from a black surface with n warm-up frames first (what the player does after a seek)
 import fs from 'fs'; import zlib from 'zlib';
 const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
@@ -36,6 +36,12 @@ else if (part === 'part6') {
   const { Part6 } = await import('../web/part6.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
   const P = new Part6(JSON.parse(fs.readFileSync('web/assets/part6.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part6_fx.bin'))));
+  render = t => P.render(Math.round(t / 0.04), surf);
+}
+else if (part === 'part7') {
+  const { Part7 } = await import('../web/part7.js');
+  globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
+  const P = new Part7(JSON.parse(fs.readFileSync('web/assets/part7.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part7_bg.bin'))));
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 let exact = 0, ms = 0; const bad = [];

@@ -4,8 +4,10 @@
 //   wire edges with the AA line 0x2ff80); then sprites (0x31030) by event flags and a caption per camera.
 // Event handler 0x29500 (music rows): 0x1920 camera index 0; 0x1a20 "camera02" (0x36460) and caption 1; 0x1b20 "camera03" and caption 2;
 //   0x1a20/0x1a2a/0x1a2f show three sprites, 0x1b10 hides them.
-import {hermite,viewMatrix,localVertices,mm} from './te2rb.js';
-import {sin as xsin,cos as xcos} from './libm.mjs';
+import {hermite,viewMatrix,localVertices,mm,xform,faceOf,wire} from './te2rb.js';
+import {sin as xsin,cos as xcos,atan2 as xatan2} from './libm.mjs';
+import {normals,lightIdx} from './part3.js';
+import {flatPoly,addSpan,halfAddSpan} from './raster.js';
 const f=Math.fround;
 // 0x3b8b0: quaternion (a, b, c, d) -> 3x3 rows (read from the x87 listing: which products stay in registers and which go through float32)
 export function quatMat(a,b,c,d){
@@ -31,13 +33,52 @@ const ROW_CAM2=136.94, ROW_CAM3=141.74;   // music rows 0x1a20 and 0x1b20 (re/go
 const SPIN={Cylinder01:[12.3,0.441],Tube07:[43.2,-0.645],Tube16:[74.5,0.346],Tube17:[34.5,-0.576],Tube18:[98.5,-0.234],Tube19:[23.4,0.765],Tube20:[34.4,-0.315]};
 const ry=a=>{const s=f(xsin(a)),c=f(xcos(a)),m=new Float32Array(16);m[0]=c;m[2]=-s;m[5]=1;m[8]=s;m[10]=c;m[15]=1;return m;};
 export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(0.6);m[5]=f(1.2);m[10]=m[15]=1;return m;})();   // projection scale of the 3D context
+function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
+// Load-time mesh preparation: the init flips the winding of tube15 (0x34510 swaps vertices 1 and 2 of every face); edge masks for the line pass
+// (0x34d70 welds vertices with equal positions, 0x34a70 finds the face across each edge, 0x34560 with threshold 0.5 set by 0x36690):
+// edge e of face j is drawn when no face shares it, or when the face across has a higher index and the angle between the two face normals
+// (acos of the normalised dot product, Watcom acos 0x54ebc) exceeds 0.5 rad.
+function prepare(m){
+  if(m.name==='Tube15') for(let j=0;j<m.f.length;j+=3){ const a=m.f[j+1]; m.f[j+1]=m.f[j+2]; m.f[j+2]=a; }
+  const V=m.local, N=normals(V,m.f), nf=m.f.length/3, pk=a=>V[3*a]+','+V[3*a+1]+','+V[3*a+2], E=new Map();
+  for(let j=0;j<nf;j++) for(let e=0;e<3;e++){ const a=pk(m.f[3*j+e]), b=pk(m.f[3*j+(e+1)%3]), k=a<b?a+'|'+b:b+'|'+a; if(!E.has(k)) E.set(k,[]); E.get(k).push(j); }
+  m.edges=new Uint8Array(nf);
+  for(let j=0;j<nf;j++) for(let e=0;e<3;e++){ const a=pk(m.f[3*j+e]), b=pk(m.f[3*j+(e+1)%3]), k=a<b?a+'|'+b:b+'|'+a;
+    const nb=E.get(k).find(x=>x!==j); let on=nb===undefined;
+    if(!on&&nb>j){ let c=f((N[3*j]*N[3*nb]+N[3*j+1]*N[3*nb+1])+N[3*j+2]*N[3*nb+2]); c=c<-1?-1:c>1?1:c; on=f(Math.PI/2-xatan2(c,Math.sqrt(1-c*c)))>0.5; }
+    if(on) m.edges[j]|=1<<e; }
+  return m;
+}
+// back faces are queued too: as line-only items (item +0x30 set, 0x3fd20 skips the fill), except on vinduer01 (half-add material, drawn by
+// another item class without the line pass), whose back faces are filled like its front faces (both observed in the original's items)
+const DEPTHK=f(4096/1200);   // far distance 1200 (init: 0x36190 with 1200.0)
 export class Part7{
-  constructor(d){ this.cams=d.cams;
-    this.meshes=(d.meshes||[]).map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),node:M.rot?nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)):null,f:new Uint16Array(b64(M.f)),ff:new Uint8Array(b64(M.ff))})); }
+  constructor(d,bg){
+    this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const r=Math.min(255,Math.trunc(0.35*i)),g=Math.min(255,Math.trunc(0.19*i)),b=Math.min(255,Math.trunc(0.041*i)); this.ramp[i]=((r<<16|g<<8|b)&0xfefeff)>>>0;}   // 0x2fe70(0.35, 0.19, 0.041)
+    this.cams=d.cams; this.bg=bg; this.tables=(d.tables||[]).map(s=>new Uint32Array(b64(s)));
+    this.meshes=(d.meshes||[]).map(M=>prepare({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),node:M.rot?nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)):null,f:new Uint16Array(b64(M.f)),ff:new Uint8Array(b64(M.ff)),mat:new Uint8Array(b64(M.mat)),table:M.table})); }
   camera(t){ return t>=ROW_CAM3?'Camera03':t>=ROW_CAM2?'Camera02':'Camera01'; }
   // per mesh: world (spin * node, 0x32390) * (view * projection), the matrix 0x31690 transforms its local vertices with
-  matrices(k){ const dT=k*0.04-START, Vp=mm(this.view(k),PROJ);
-    return this.meshes.map(m=>{ const sp=SPIN[m.name]; const W=sp?mm(ry(f(sp[1]*dT+sp[0])),m.node):m.node; return mm(W,Vp); }); }
+  worlds(k){ const dT=k*0.04-START; return this.meshes.map(m=>{ const sp=SPIN[m.name]; return sp?mm(ry(f(sp[1]*dT+sp[0])),m.node):m.node; }); }
+  matrices(k){ const Vp=mm(this.view(k),PROJ); return this.worlds(k).map(W=>mm(W,Vp)); }
+  // 0x36250 face pass: per mesh, faces culled/clipped/projected by the te2rb face code, depth bucket rint(4095 - depth*4096/1200)
+  items(k){ const Ms=this.matrices(k), q=[];
+    this.meshes.forEach((m,mi)=>{ const C=xform(m.local,Ms[mi]);
+      for(let j=0;j<m.f.length/3;j++){
+        const P=[0,1,2].map(i=>{const a=m.f[3*j+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
+        const r=faceOf(P,false,m.edges[j],DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,mi,j,mat:m.mat[j],vs:r.vs,fl:r.fl,back:r.back}); } });
+    q.sort((a,b)=>a.idx-b.idx||b.n-a.n);
+    return q; }
+  // light index per face (0x347e0): local face normals (0x34150) turned by normCols of the node matrix (no spin), dotted with the fixed light (1, 0, 0)
+  lightIdx(){ return this.li??=this.meshes.map(m=>{ const R=Float32Array.from(m.node); R[12]=R[13]=R[14]=0; return lightIdx(xform(normals(m.local,m.f),normCols(R)),[1,0,0]); }); }
+  render(k,surf){
+    const W=512,H=256,bg=this.bg, S={buf:surf,w:W,h:H,pitch:W}, LI=this.lightIdx();
+    for(let i=0;i<W*H;i++) surf[i]=(bg[3*i]<<16|bg[3*i+1]<<8|bg[3*i+2])>>>0;   // 0x43590
+    for(const it of this.items(k)){ const m=this.meshes[it.mi], c=this.tables[m.table][LI[it.mi][it.j]];
+      if(!it.back||m.table===1) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),m.table===1?halfAddSpan(c):addSpan(c)); if(m.table!==1) wire(it.vs,this.ramp,surf); }   // no lines on vinduer01 (half-add material: observed, the reason is not traced)
+    for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;
+    return surf;
+  }
   // 0x36810: the te2rb camera code (hermite on the active camera's keys, roll = its one 3DS roll key)
   view(k){ const t=k*0.04, fr=f((t-START)*35), c=this.cams[this.camera(t)];
     return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),f(c.roll)); }
