@@ -24,9 +24,9 @@ def load(path):
         elif cid==0x4700: objs[cur]['cam']=struct.unpack_from('<8f',d,o+6)
         elif cid in (0xB003,0xB004,0xB002): node=(cid,None)
         elif cid==0xB010: node=(node[0],d[o+6:d.index(b'\0',o+6)].decode())
-        elif cid in (0xB020,0xB021,0xB023,0xB024) and ln>=20:
+        elif cid in (0xB020,0xB021,0xB022,0xB023,0xB024) and ln>=20:
             n,=struct.unpack_from('<I',d,o+16); q=o+20; keys=[]
-            nv={0xB020:3,0xB021:4,0xB023:1,0xB024:1}[cid]
+            nv={0xB020:3,0xB021:4,0xB022:3,0xB023:1,0xB024:1}[cid]
             for k in range(n):
                 fr,kf=struct.unpack_from('<Ii',d,q) if False else (struct.unpack_from('<i',d,q)[0],struct.unpack_from('<H',d,q+4)[0]); q+=6
                 nf=bin(kf&0x1f).count('1'); q+=4*nf
