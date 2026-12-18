@@ -19,5 +19,6 @@ for c in ('Camera01','Camera02','Camera03'):
 import base64
 b64=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 # meshes: raw 3DS vertices (float32), the 0x4160 mesh matrix (4 rows x 3, float32), faces and face flags, in file order
-meshes=[dict(name=n,v=b64(v['v'].astype(f)),m=[float(x) for x in np.asarray(v['m'],f).ravel()],f=b64(v['f'].astype(np.uint16)),ff=b64(v['ff'].astype(np.uint8))) for n,v in o.items() if 'v' in v]
+meshes=[dict(name=n,v=b64(v['v'].astype(f)),m=[float(x) for x in np.asarray(v['m'],f).ravel()],f=b64(v['f'].astype(np.uint16)),ff=b64(v['ff'].astype(np.uint8)),
+             rot=[float(x) for x in sorted(tr[(45058,n,45089)])[0][1]],pos=[float(x) for x in sorted(tr[(45058,n,45088)])[0][1]]) for n,v in o.items() if 'v' in v]   # one key per track (no scale track)
 json.dump(dict(cams=out,meshes=meshes),open(sys.argv[1],'w'),separators=(',',':'))
