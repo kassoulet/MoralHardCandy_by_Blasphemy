@@ -8,6 +8,7 @@
 import {hermite,viewMatrix,localVertices,mm,xform,faceOf} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
 import {nodeMatrix} from './part7.js';
+import {flash} from './te2rbfx.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=165.74, FIRST_FRAME=4145, LAST_FRAME=4623;   // parts.json: 165.74..184.94 s; a hook saw 0x27cf0 called on every frame 4145-4623
@@ -86,6 +87,9 @@ export class Part10{
     let tr=null; for(const r of ROWS_FX) if(t>=r) tr=r;
     if(tr!==null&&f((t-tr)*1.2)<1) out.push({fx:tr});
     return out; }
+  // the sine-table effect of overlay(): the same code as te2rb's flash (te2rbfx.js flash: 256-entry grey table from the 5-term sin/cos sum,
+  // 0x43370 1x256 view, 0x2fdb0 stretch with saturated add over the surface), with dT = t - 165.74 and fade = f((t - t_row)*1.2)
+  effect(k,surf){ const t=k*0.04; for(const o of this.overlay(k)) if(o.fx!==undefined) flash(surf,t-START,f((t-o.fx)*1.2)); }
   // the face items of the two 0x36250 passes into the 0x3c0a0 context: pass 0 = every mesh but Loft05 (items drawn by 0x3c2d0), pass 1 = Loft05 alone
   // (items drawn by 0x3d790). te2rb face code (cull/clip/project, u/z v/z 1/z with v' = 1 - v), depth bucket scale 4096/7000 (0x36190(7000)); back faces
   // are kept, flagged (item +0x30), on the meshes the init passes to 0x322f0(1) (yver, yverarm01..05, Loft05) and dropped elsewhere; items are drawn

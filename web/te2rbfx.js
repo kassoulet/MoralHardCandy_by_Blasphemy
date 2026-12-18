@@ -52,7 +52,7 @@ function bars(surf,tp,fx){
 // flash branch (0x29fea..0x2a28b), runs while f32((t-start)*1.2)<1: a 256-entry gray palette from a 5-term sin/cos sum, seen as a 1x256 image, is stretched
 // by 0x2fdb0/0x2f8e0 (raster.js stretchBlit, centre (256,128), scale (512,1)) over the whole surface with row fn 0x827b2 (nearest texel, saturated add).
 const PALV={w:1,h:256,pitch:1}, SURFV={w:W,h:H,pitch:W};
-function flash(surf,tp,fade){
+export function flash(surf,tp,fade){
   const P=[8.521,9.331,24.5421,28.5621,10.4721].map(c=>tp*c), pal=new Uint32Array(256);
   for(let i=0;i<256;i++){
     const e=[Math.sin(i*0.075+P[0]),Math.cos(i*0.213-P[1]),Math.cos(i*2.178-P[2]),Math.sin(i*2.805+P[3]),Math.sin(i*4.23-P[4])];
