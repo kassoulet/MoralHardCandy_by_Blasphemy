@@ -7,7 +7,7 @@
 //   and 0x3e6f0 onto the surface; then 2D sprites (cirkel*, babs2b/sugarlov/belien, flotnavn captions) driven by the event flags.
 import {hermite,viewMatrix,localVertices,mm,xform,faceOf} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
-import {nodeMatrix} from './part7.js';
+import {nodeMatrix,blit} from './part7.js';
 import {flash} from './te2rbfx.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
@@ -67,8 +67,9 @@ function gradient(pal,B,A,start,count){
 // the light-volume palette, rebuilt by the render each frame with the same constants: black -> (255, 156, 30) over 0..127, then -> (255, 240, 180) over 128..255
 export const VOLPAL=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[255,156,30],0,128); gradient(p,[255,156,30],[255,240,180],128,128); return p; })();
 export class Part10{
-  constructor(d){
+  constructor(d,fx){
     this.cam=d.cam;
+    if(d.sprite&&fx){ const n=d.sprite.w*d.sprite.h; this.sprite={w:d.sprite.w,h:d.sprite.h,d:new Uint32Array(fx.slice(0,4*n).buffer),m:fx.slice(4*n,5*n)}; }   // scroll sprite [obj+0x1c], read from memory (re/p10_export.py)
     this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f),(M.pivot[0]||M.pivot[1]||M.pivot[2])?M.pivot.map(f):null),f:new Uint16Array(b64(M.f)),
       node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)),uv:M.uv?new Float32Array(b64(M.uv)):null}));   // one key per track in volum.3ds: static node matrices
     // local vertices: te2rb localVertices with the keyframer pivot (nonzero on vægge01..03, wall2_01..05)
@@ -89,6 +90,7 @@ export class Part10{
     return out; }
   // the sine-table effect of overlay(): the same code as te2rb's flash (te2rbfx.js flash: 256-entry grey table from the 5-term sin/cos sum,
   // 0x43370 1x256 view, 0x2fdb0 stretch with saturated add over the surface), with dT = t - 165.74 and fade = f((t - t_row)*1.2)
+  sprites(k,surf){ for(const o of this.overlay(k)) if(o.spr) blit(surf,this.sprite,o.x,o.y); }   // 0x31030 at opacity 1 (part7.js blit)
   effect(k,surf){ const t=k*0.04; for(const o of this.overlay(k)) if(o.fx!==undefined) flash(surf,t-START,f((t-o.fx)*1.2)); }
   // the face items of the two 0x36250 passes into the 0x3c0a0 context: pass 0 = every mesh but Loft05 (items drawn by 0x3c2d0), pass 1 = Loft05 alone
   // (items drawn by 0x3d790). te2rb face code (cull/clip/project, u/z v/z 1/z with v' = 1 - v), depth bucket scale 4096/7000 (0x36190(7000)); back faces

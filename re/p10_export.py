@@ -42,3 +42,10 @@ def walk(o,end):
 walk(0,len(d))
 for m in meshes: m['pivot']=piv.get(m['name'],[0.0,0.0,0.0])
 json.dump(dict(cam=cam,meshes=meshes,materials=MATS),open(sys.argv[1],'w'))
+if len(sys.argv)>3:
+    # p10_export.py OUT.json SPRITE_DUMP.json OUT_FX.bin: the scroll sprite [obj+0x1c] (1024x256) as the init leaves it (composed from gradients, font text
+    # and images by the init: not derived), read from the original's memory at frame 4264 by a hook on 0x31030 (run-length rows decoded into pixels + drawn mask)
+    import zlib
+    D=json.load(open(sys.argv[1])); S=[x for x in json.load(open(sys.argv[2]))['4264'] if x][0]
+    D['sprite']=dict(w=S['w'],h=S['h']); fx=base64.b64decode(S['px'])+base64.b64decode(S['m'])
+    open(sys.argv[3],'wb').write(zlib.compress(fx,9)); json.dump(D,open(sys.argv[1],'w'))
