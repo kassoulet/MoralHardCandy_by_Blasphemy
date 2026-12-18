@@ -1,5 +1,5 @@
 // main.js - player: music (libopenmpt via chiptune3), pause/seek on the music clock. Pictures computed live, never stored:
-// the readable JS port where it exists (parts 1-5, frames 0-2823, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
+// the readable JS port where it exists (parts 1-5, frames 0-2824, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
@@ -26,7 +26,7 @@ let P4=null; const surf4=new Uint32Array(PW*PH), buf4=new Uint8ClampedArray(PW*P
 (async()=>{ try{ const m=await import('./part4.js'); const [d,bg]=await Promise.all([fetch('assets/part4.json').then(r=>r.json()),infl('assets/part4_bg.bin')]);
   P4=new m.Part4(d,bg); }catch(e){ console.warn('part 4 port unavailable',e); } })();
 function renderPart4(k){ P4.render(k,surf4); for(let i=0;i<surf4.length;i++){ const p=surf4[i]; buf4[4*i]=p>>>16&255; buf4[4*i+1]=p>>>8&255; buf4[4*i+2]=p&255; buf4[4*i+3]=255; } }
-// Part 5 (frames 2310-2823, 92.4-112.92 s) in JS: part5.js (deformed box pipe over havn2.png), stateless per frame (events replayed from the row list).
+// Part 5 (frames 2310-2824, 92.4-112.96 s) in JS: part5.js (deformed box pipe over havn2.png), stateless per frame (events replayed from the row list).
 let P5=null; const surf5=new Uint32Array(PW*PH), buf5=new Uint8ClampedArray(PW*PH*4), id5=new ImageData(buf5,PW,PH);
 (async()=>{ try{ const m=await import('./part5.js'); const [d,fx]=await Promise.all([fetch('assets/part5.json').then(r=>r.json()),infl('assets/part5_fx.bin')]);
   P5=new m.Part5(d,fx); }catch(e){ console.warn('part 5 port unavailable',e); } })();
@@ -51,7 +51,7 @@ function draw(){
   else if(js.checked&&T2&&k>=664&&k<=1400){ if(shown!==-1-k){ renderTe2rb(k); show(id2,-1-k); } }
   else if(js.checked&&P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
   else if(js.checked&&P4&&k>=1881&&k<=2309){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
-  else if(js.checked&&P5&&k>=2310&&k<=2823){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
+  else if(js.checked&&P5&&k>=2310&&k<=2824){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
   else if(RC&&rcb.checked&&RC.ready){ const im=RC.image(RC.frameOf(t)); if(im) show(im,-100000-k); rcmsg=im?' (recompile)':' - computing frame '+k+' (recompile)...'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - not ported yet'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
