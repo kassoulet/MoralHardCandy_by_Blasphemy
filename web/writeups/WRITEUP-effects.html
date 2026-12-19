@@ -63,9 +63,15 @@ stands (what is exact, what is not)</a></li>
 <li><a href="#part-1-title-decoded-and-ported-bit-exact"
 id="toc-part-1-title-decoded-and-ported-bit-exact">Part 1 (title),
 decoded and ported bit-exact</a></li>
-<li><a href="#te2rb-frame-anatomy-probe-not-ported"
-id="toc-te2rb-frame-anatomy-probe-not-ported">te2rb frame anatomy
-(probe, not ported)</a></li>
+<li><a href="#te2rb-frame-anatomy-part-2-ported"
+id="toc-te2rb-frame-anatomy-part-2-ported">te2rb frame anatomy (part 2,
+ported)</a></li>
+<li><a href="#part-13-the-flare-sphere-its-feedback-and-the-snow"
+id="toc-part-13-the-flare-sphere-its-feedback-and-the-snow">Part 13: the
+flare sphere, its feedback and the snow</a></li>
+<li><a href="#part-14-the-bent-box-and-the-fade"
+id="toc-part-14-the-bent-box-and-the-fade">Part 14: the bent box and the
+fade</a></li>
 </ul></li>
 </ul>
 </nav>
@@ -230,18 +236,25 @@ noise" strips visible on the harbour and walking parts.</p>
 <h2 id="how-the-port-stands-what-is-exact-what-is-not">How the port
 stands (what is exact, what is not)</h2>
 <p>Current numbers are in the README's exactness table; in short
-(2026-12-17):</p>
+(2026-12-19, Session 28, cut over):</p>
 <ul>
-<li>Whole demo: the static recompile is bit-exact against the original
-under emulation on all 6369 frames (25 fps grid, real x87 control word
-0x127f); it is the reference the readable port is diffed against, and
-the player still uses it for the parts not ported yet.</li>
-<li>Part 1 (<code>web/part0.js</code>): 664/664 frames exact. Part 2
-te2rb (<code>web/te2rb.js</code>, <code>web/te2rbfx.js</code>,
-<code>web/raster.js</code>): 737/737 frames exact (736/736 after a seek
-with one warm-up frame).</li>
-<li>Part 3 (<code>web/part3.js</code>): 480/480 frames exact.</li>
-<li>Parts 4-14: not ported yet.</li>
+<li>The player runs only the readable JavaScript port, one module per
+part (<code>web/part0.js</code> ... <code>web/part14.js</code>, shared
+rasterizers in <code>web/raster.js</code>). Every frame 0-6368 of the 25
+fps grid is bit-exact against the reference: 6369/6369
+(<code>tools/portvsrc.mjs</code>, per part over its full range).</li>
+<li>The reference is a static recompile of the whole program, itself
+bit-exact against the original under emulation on all 6369 frames (real
+x87 control word 0x127f). It is no longer shipped: it stays offline
+(<code>re/rc/</code>, <code>re/oracle/recompile/</code>) to diff the
+port against and to read intermediate values with hooks.</li>
+<li>Not everything is derived from the files: several parts read tables
+and images from the original's memory (colour tables built by the inits,
+images decoded by the demo's own PNG/JPEG code, the C library rand
+seed), and some event-handler values are observed by hook rather than
+transcribed. The README lists them part by part.</li>
+<li>The music is the original XM through libopenmpt, not the demo's
+MIDAS player; never compared by ear.</li>
 </ul>
 <h2 id="part-1-title-decoded-and-ported-bit-exact">Part 1 (title),
 decoded and ported bit-exact</h2>
@@ -253,13 +266,57 @@ faded in from 2 s (opacity min(1,(t-2)*0.03822)*0.3, applied through a
 256x256 blend table); the mhcbox frame on top. The JS port
 (<code>web/part0.js</code>) matches 132 of 133 stepped golden frames
 byte for byte and the last differs by 1 in 246 bytes.</p>
-<h2 id="te2rb-frame-anatomy-probe-not-ported">te2rb frame anatomy
-(probe, not ported)</h2>
+<h2 id="te2rb-frame-anatomy-part-2-ported">te2rb frame anatomy (part 2,
+ported)</h2>
 <p>A te2rb frame is six or seven translucent sprite layers (large orange
 gradients scaled and moved over time), a black frame, white wire lines
 (the Tube03 edges projected through the animated camera) and flashing
 scan bars at the top and bottom. The engine never calls its triangle
 fill for this part, so the port is a sprite compositor plus a line
 drawer.</p>
+<h2 id="part-13-the-flare-sphere-its-feedback-and-the-snow">Part 13: the
+flare sphere, its feedback and the snow</h2>
+<p>Twenty rings of points on a sphere (fewer points on the small rings
+near the poles), each point pushed around by three sine waves in its own
+coordinates, normalised and scaled by a pulse that the music kicks
+(<code>0.5^((t - t_kick)*k)</code>). The points are projected into a
+<strong>256x128 view</strong> (half resolution) and each becomes a flare
+sprite (<code>flarec</code>), stretched by its depth and added with
+saturation. Then comes the trick that makes the trails: a <strong>zoom
+feedback in place</strong> on that half-size view. A 17x9 grid of 8.8
+fixed-point offsets, all pointing at the sphere's centre and scaled by
+the pulse, is interpolated over 16x16 blocks; every pixel takes a
+bilinear sample (1/8-pixel weights from a 256-byte table, two colour
+channels packed into one 64-bit integer so a single x87 multiply-add
+handles them, rounded by adding 1.5*2^60) and keeps 7/8 of it plus 1/8
+of the old pixel. The blocks are walked outwards from the centre in four
+quadrants so that each block only reads pixels not yet rewritten. The
+view is then doubled to 512x256 (in-between pixels and rows are
+averages), <code>orange.png</code> is added through its palette, each
+ring gets a closed anti-aliased cardinal curve through its points (part
+6's curve, intensity from 1/z^3), and 70 snowflakes fall: each has a
+start time, speed and sprite from the C library <code>rand</code>, and
+respawns above the screen when it leaves the bottom, so the port replays
+them from the part's start. The end is a flash: a 512-entry row of five
+sines, raised as the flash ramps up, added twice to the even rows and
+once to the odd ones (two views of the same screen, one with double
+pitch).</p>
+<h2 id="part-14-the-bent-box-and-the-fade">Part 14: the bent box and the
+fade</h2>
+<p>The background is <code>scrollbg</code> (128x128) blown up four times
+and scrolled, with six columns of the <code>checkers</code> sprite
+scrolling at different speeds and opacities (0.1 to 0.5, through the
+engine's 256x256 blend table). The 3D object is
+<code>boxphere.3ds</code>, a rounded box of 2352 faces drawn flat with
+the half-add span (back faces too), and it is <strong>bent by ten
+"bones"</strong>: ten directions, each the vector (-1, 0, 0) turned by a
+time-dependent rotation, and every vertex moves by 100 * (0.5 + 0.5 *
+n.d)^32 along each direction d, where n is the vertex normal the loader
+computed. The high power makes each bone pull only the vertices that
+face it, so the box sprouts ten moving bulges. The lighting still uses
+the normals of the unbent box. The logo fades in after two seconds, and
+from 234.74 s the whole picture fades out through a five-sine alpha row
+(<code>dst*alpha &gt;&gt; 8</code>), the same wave as the flashes of
+parts 11 and 13 used as a darkening mask.</p>
 </body>
 </html>
