@@ -5,6 +5,7 @@ import {flatPoly,halfAddSpan,affinePoly,addTextureSpan} from './raster.js';
 import {nodeMatrix,blit} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
+import {gradient} from './part10.js';
 const f=Math.fround, W=512, H=256;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=191.34, FIRST_FRAME=4785, LAST_FRAME=5304;
@@ -48,6 +49,9 @@ export function deform(F,tt,out=new Float32Array(F.rest.length)){
     out[3*i]=f(k*x); out[3*i+1]=f(k*y); out[3*i+2]=f(k*z); }
   return out;
 }
+// face colour table, built by the init with three gradients 0x43880 (part10.js gradient): black over 0..255, black -> (240, 200, 170) over 128..227,
+// (240, 200, 170) -> white over 228..255 (equal to the table read from memory in Session 27: 256/256 entries, Session 28)
+const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[240,200,170],128,100); gradient(p,[240,200,170],[255,255,255],228,28); return p; })();
 export class Part12{
   constructor(d,fx){
     this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),uv:new Float32Array(b64(M.uv)),f:new Uint16Array(b64(M.f)),node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f))}));
@@ -55,7 +59,7 @@ export class Part12{
     if(fx){ let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer), spr=(w,h)=>({w,h,d:u32(w*h),m:cut(w*h)});
       this.bg=u32(W*H); this.strip=spr(d.s28.w,d.s28.h); this.spr=spr(d.s24.w,d.s24.h);
       const F=d.font; this.font={chars:F.chars,spacing:F.spacing,space:F.space,line:F.line,glyphs:F.glyphs.map(([w,h])=>spr(w,h))};
-      this.text=d.text; this.table=Uint32Array.from(d.table);
+      this.text=d.text; this.table=TABLE;   // (part12.json still carries the dumped table, unused: equal to TABLE)
       const T=d.tex; this.tex={w:T.w,h:T.h,mask:T.mask,d:u32(256*T.h)}; this.texSpan=addTextureSpan(this.tex.d,T.mask<<16); this.texScale=f(T.w*65536); }
   }
   // fade (render 0x26274): u = (t - T2900)*0.62 clamped to [0, 1] (0 before the row), fade = f(1 - cos(u*pi/2))

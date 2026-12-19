@@ -1,6 +1,7 @@
 // Part 11 (part object 10, vtable 0x106d64: init 0x26b50, render 0x26ec0, event 0x27740; frames 4625.., t >= 184.94 s): cigar.3ds, Box01 drawn
 // as flat polygons with anti-aliased wire edges, plus a flare sprite on each of its vertices (object +0x44 of class 0x26970, drawer 0x26940).
 // Frames 4625-4784 exact vs the recompile (tools/portvsrc.mjs RC part11 4625 4784).
+import {gradient} from './part10.js';
 import {hermite,viewMatrix,localVertices,mm,xform,faceOf,wire} from './te2rb.js';
 import {flatPoly,addSpan,addSat,stretchBlit} from './raster.js';
 import {nodeMatrix} from './part7.js';
@@ -30,6 +31,9 @@ function sprite(surf,sp,x,y,o,T){
     const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx, d=surf[i], w=A?sa:T[op*256+sa]; let r=0;
     for(let c=0;c<24;c+=8) r|=((((d>>>c&255)*w>>8)+(A?(s>>>c&255):((s>>>c&255)*op>>8)))&255)<<c; surf[i]=r>>>0; }
 }
+// face colour table, built by the init with three gradients 0x43880 (part10.js gradient): black over 0..255, black -> (255, 160, 0) over 64..227,
+// (255, 160, 0) -> (255, 220, 10) over 228..255 (equal to the table read from memory in Session 26: 256/256 entries, Session 28)
+const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[255,160,0],64,164); gradient(p,[255,160,0],[255,220,10],228,28); return p; })();
 export class Part11{
   // d = part11.json, fx = inflated part11_fx.bin (images read from the original's memory: re/p11_export.py)
   constructor(d,fx){
@@ -37,7 +41,7 @@ export class Part11{
     if(fx){ let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
       this.bg=u32(W*H); this.flare={w:41,h:43,pitch:41,d:u32(41*43)}; this.spr={};
       for(const key of ['s24','s28','s30']){ const S=d.sprites[key], n=S.w*S.h; this.spr[key]={w:S.w,h:S.h,d:u32(n),m:cut(n)}; }
-      this.T=cut(65536); this.table=Uint32Array.from(d.table); }
+      this.T=cut(65536); this.table=TABLE; }   // (part11.json still carries the dumped table, unused: equal to TABLE)
     this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){ const c=Math.min(255,Math.trunc(f(0.1)*i)); this.ramp[i]=((c<<16|c<<8|c)&0xfefeff)>>>0; }   // 0x2fe70(0.1, 0.1, 0.1)
     this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),f:new Uint16Array(b64(M.f)),node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)),edges:new Uint8Array(b64(M.ff))}));   // wire edges: the 3DS face flags (bits 0-2), as te2rb; the init does not call 0x36690, so no crease masks
   }
