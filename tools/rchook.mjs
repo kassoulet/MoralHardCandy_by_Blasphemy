@@ -1,4 +1,4 @@
-// node tools/rchook.mjs RCWEB K0 K1 HOOKS.mjs OUT.json : run the recompile (offline oracle, a copy of web/recompile/) for frames K0..K1
+// node tools/rchook.mjs RCWEB K0 K1 HOOKS.mjs OUT.json : run the recompile (offline oracle, a copy of re/oracle/recompile/) for frames K0..K1
 // with entry/exit hooks on generated functions, to read the original's intermediate values. HOOKS.mjs exports {fns: [addr...], enter(addr, R, regs) -> ctx, leave(addr, R, ctx) -> record}.
 // Records are collected per frame and written to OUT.json.
 import fs from 'fs';

@@ -1,5 +1,5 @@
 // main.js - player: music (libopenmpt via chiptune3), pause/seek on the music clock. Pictures computed live, never stored:
-// the readable JS port where it exists (parts 1-14, frames 0-6368, bit-exact vs the original on the 25 fps grid), the static recompile elsewhere (until ported).
+// the readable JS port of all 14 parts (frames 0-6368, bit-exact vs the original on the 25 fps grid; README: what is exact and what is not).
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
@@ -8,8 +8,8 @@ let parts=[]; try{ const j=await (await fetch('assets/parts.json')).json(); part
 // parts.json = the original's 14-part table at music times.
 const FT=0.04, ready=true;   // the original's frame grid: frame k at t = k*0.04 s
 import {renderPart0,loadPart0,W as PW,H as PH} from './part0.js';
-let shown=-1, A0=null, lastT=-1; const js=$('js'), buf0=new Uint8ClampedArray(PW*PH*4), id0=new ImageData(buf0,PW,PH);
-try{ A0=await loadPart0('assets/part0.bin'); }catch(e){ js.disabled=true; }
+let shown=-1, A0=null, lastT=-1; const buf0=new Uint8ClampedArray(PW*PH*4), id0=new ImageData(buf0,PW,PH);
+try{ A0=await loadPart0('assets/part0.bin'); }catch(e){ console.warn('part 1 port unavailable',e); }
 // Part 2 (te2rb, 26.5-56 s) in JS: 0x36250 pass (te2rb.js + raster.js) + compositing (te2rbfx.js). Pure function of t, ~10 ms/frame.
 let T2=null, S2=null, FX2=null, st2=null; const buf2=new Uint8ClampedArray(PW*PH*4), id2=new ImageData(buf2,PW,PH), surf2=new Uint32Array(PW*PH);
 const infl=async u=>new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
@@ -85,32 +85,26 @@ function renderTe2rb(k){
   if(k!==lastK2+1){ surf2.fill(0); const tp=(k-1)*FT; T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp,0)); }
   lastK2=k; const t=k*FT; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t,0));
   for(let i=0;i<surf2.length;i++){ const p=surf2[i]; buf2[4*i]=p>>>16&255; buf2[4*i+1]=p>>>8&255; buf2[4*i+2]=p&255; buf2[4*i+3]=255; } }
-js.onchange=()=>{ shown=-1; };
-// Whole demo from the static recompile of CANDYD.EXE (recompile/, re/rc): frame k = the original's surface at t = k*0.04 s on the re/gold.py schedule.
-let RC=null; const rcb=$('rc');
-try{ const m=await import('./rc.js'); if((await fetch('recompile/ck.json',{method:'HEAD'})).ok) RC=m.createRC(n=>{ window.rcReady=true; shown=-1; }); else rcb.disabled=true; }catch(e){ console.warn('recompile unavailable',e); rcb.disabled=true; }
-rcb.onchange=()=>{ shown=-1; };
 function draw(){
   const t=cur(), k=Math.floor(t/FT+1e-9), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   const show=(id,key)=>{ if(shown!==key){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id,0,64); shown=key; } };
-  rcmsg='';
-  if(js.checked&&A0&&k<=663){ if(shown!==-1-k){ renderPart0(buf0,k*FT,A0); show(id0,-1-k); } }
-  else if(js.checked&&T2&&k>=664&&k<=1400){ if(shown!==-1-k){ renderTe2rb(k); show(id2,-1-k); } }
-  else if(js.checked&&P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
-  else if(js.checked&&P4&&k>=1881&&k<=2309){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
-  else if(js.checked&&P5&&k>=2310&&k<=2824){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
-  else if(js.checked&&P6&&k>=2825&&k<=3104){ if(shown!==-1-k){ renderPart6(k); show(id6,-1-k); } }
-  else if(js.checked&&P7&&k>=3105&&k<=3704){ if(shown!==-1-k){ renderPart7(k); show(id7,-1-k); } }
-  else if(js.checked&&P8&&k>=3705&&k<=3864){ if(shown!==-1-k){ renderPart8(k); show(id8,-1-k); } }
-  else if(js.checked&&P9&&k>=3865&&k<=4144){ if(shown!==-1-k){ renderPart9(k); show(id9,-1-k); } }
-  else if(js.checked&&P10&&k>=4145&&k<=4624){ if(shown!==-1-k){ renderPart10(k); show(id10,-1-k); } }   // 4624: still part 10's render in the original (hook)
-  else if(js.checked&&P11&&k>=4625&&k<=4784){ if(shown!==-1-k){ renderPart11(k); show(id11,-1-k); } }
-  else if(js.checked&&P12&&k>=4785&&k<=5304){ if(shown!==-1-k){ renderPart12(k); show(id12,-1-k); } }
-  else if(js.checked&&P13&&k>=5305&&k<=5624){ if(shown!==-1-k){ renderPart13(k); show(id13,-1-k); } }
-  else if(js.checked&&P14&&k>=5625&&k<=6368){ if(shown!==-1-k){ renderPart14(k); show(id14,-1-k); } }
-  else if(js.checked&&P14&&k>6368){ if(shown!==-1-6368){ renderPart14(6368); show(id14,-1-6368); } rcmsg=' - end of the demo (last frame held)'; }   // the original ends at 254.74 s; the XM plays on to 259.74
-  else if(RC&&rcb.checked&&RC.ready){ const im=RC.image(RC.frameOf(t)); if(im) show(im,-100000-k); rcmsg=im?' (recompile)':' - computing frame '+k+' (recompile)...'; }
-  else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - not ported yet'; }
+  rcmsg=''; if(!window.portReady&&A0&&T2&&P3&&P4&&P5&&P6&&P7&&P8&&P9&&P10&&P11&&P12&&P13&&P14) window.portReady=true;   // all parts loaded (tools/fftest.mjs waits for it)
+  if(A0&&k<=663){ if(shown!==-1-k){ renderPart0(buf0,k*FT,A0); show(id0,-1-k); } }
+  else if(T2&&k>=664&&k<=1400){ if(shown!==-1-k){ renderTe2rb(k); show(id2,-1-k); } }
+  else if(P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
+  else if(P4&&k>=1881&&k<=2309){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
+  else if(P5&&k>=2310&&k<=2824){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
+  else if(P6&&k>=2825&&k<=3104){ if(shown!==-1-k){ renderPart6(k); show(id6,-1-k); } }
+  else if(P7&&k>=3105&&k<=3704){ if(shown!==-1-k){ renderPart7(k); show(id7,-1-k); } }
+  else if(P8&&k>=3705&&k<=3864){ if(shown!==-1-k){ renderPart8(k); show(id8,-1-k); } }
+  else if(P9&&k>=3865&&k<=4144){ if(shown!==-1-k){ renderPart9(k); show(id9,-1-k); } }
+  else if(P10&&k>=4145&&k<=4624){ if(shown!==-1-k){ renderPart10(k); show(id10,-1-k); } }   // 4624: still part 10's render in the original (hook)
+  else if(P11&&k>=4625&&k<=4784){ if(shown!==-1-k){ renderPart11(k); show(id11,-1-k); } }
+  else if(P12&&k>=4785&&k<=5304){ if(shown!==-1-k){ renderPart12(k); show(id12,-1-k); } }
+  else if(P13&&k>=5305&&k<=5624){ if(shown!==-1-k){ renderPart13(k); show(id13,-1-k); } }
+  else if(P14&&k>=5625&&k<=6368){ if(shown!==-1-k){ renderPart14(k); show(id14,-1-k); } }
+  else if(P14&&k>6368){ if(shown!==-1-6368){ renderPart14(6368); show(id14,-1-6368); } rcmsg=' - end of the demo (last frame held)'; }   // the original ends at 254.74 s; the XM plays on to 259.74
+  else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - loading...'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
   $('tm').textContent=fmt(t)+' / '+fmt(dur); if(!sk.matches(':active')) sk.value=Math.round(t*10);
   requestAnimationFrame(draw);
@@ -125,7 +119,7 @@ async function start(){
 }
 function seek(t){ t=Math.max(0,Math.min(dur-0.01,t)); tBase=t; wall0=now(); cp&&cp.setPos(t); shown=-1; }
 async function toggle(){
-  if(!started) return (ready||(RC&&RC.ready&&rcb.checked))&&start();
+  if(!started) return ready&&start();
   if(playing){ cp.pause(); tBase=cur(); playing=false; $('pp').textContent='Play'; }
   else { cp.unpause(); wall0=now(); playing=true; ac.resume(); $('pp').textContent='Pause'; }
 }

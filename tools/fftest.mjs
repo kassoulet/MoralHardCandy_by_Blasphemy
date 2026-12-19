@@ -1,4 +1,4 @@
-// node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the recompile player: seek to each T, wait for the frame,
+// node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the player: seek to each T, wait for the frame,
 // compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output), or GOLD/kNNNNN.bgrx.z (tools/rcframes.mjs output). Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
 import {spawn} from 'child_process';import fs from 'fs';import http from 'http';import path from 'path';import zlib from 'zlib';
 const root=new URL('../web',import.meta.url).pathname;
@@ -13,8 +13,8 @@ const ctx=(await send('browsingContext.getTree',{})).result.contexts[0].context;
 const ev=async e=>{const r=await send('script.evaluate',{expression:e,target:{context:ctx},awaitPromise:true});return r.result?.result?.value??r;};
 await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.address().port}/index.html`,wait:'complete'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-for(let i=0;i<300&&!(await ev('window.rcReady===true'));i++)await wait(500);
-console.log('rcReady',await ev('window.rcReady===true'));
+for(let i=0;i<300&&!(await ev('window.portReady===true'));i++)await wait(500);
+console.log('portReady',await ev('window.portReady===true'));
 const G=process.argv[2]+'/frames.zl',HASZL=fs.existsSync(G),gfd=HASZL?fs.openSync(G,'r'):null,goff=[];{let o=0;const h=Buffer.alloc(4),sz=HASZL?fs.fstatSync(gfd).size:0;while(HASZL&&o+4<=sz){fs.readSync(gfd,h,0,4,o);const n=h.readUInt32LE(0);if(o+4+n>sz)break;goff.push([o+4,n]);o+=4+n;}}
 let bad=0;
 for(const T of (process.argv[3]||'150.0,20.0').split(',').map(Number)){

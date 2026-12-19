@@ -1,7 +1,7 @@
 #!/bin/sh
-# mkweb.sh CKDIR : copy the recompile + data the web player needs into ../../web/recompile.  CKDIR = output of mkck.mjs (ck.json, ck/), turned into deltas by mkdelta.mjs.
+# mkweb.sh CKDIR : copy the recompile + data the web player needs into ../oracle/recompile (it was web/recompile/ until the Session 28 cut-over).  CKDIR = output of mkck.mjs (ck.json, ck/), turned into deltas by mkdelta.mjs.
 # needs $SNAPP.json/.bin (mksnap.py, default /tmp/mhc-agent/s/boot) and js/mhc.gen.mjs (gen.sh)
-cd "$(dirname "$0")" || exit 1; W=../../web/recompile; SNAPP=${SNAPP:-/tmp/mhc-agent/s/boot}; rm -rf $W; mkdir -p $W
+cd "$(dirname "$0")" || exit 1; W=../oracle/recompile; SNAPP=${SNAPP:-/tmp/mhc-agent/s/boot}; rm -rf $W; mkdir -p $W
 cp core.mjs worker.js js/x86rt.mjs js/libm.mjs js/mhc.gen.mjs $W/
 cp ../golden/rows.json $W/rows.json
 node mkdelta.mjs $1 $W

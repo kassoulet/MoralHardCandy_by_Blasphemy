@@ -3,7 +3,7 @@
 // rounded once, by the rounding control, to a 64-bit mantissa and kept in the register; stores to float32/float64 and integer
 // conversions round that exact register value by the rounding control.
 // A register value is modelled as a pair {h, l}: h the nearest double, l the (small) rest, h + l exact on the 64-bit grid
-// (double-double; the technique of the recompile oracle's runtime, re/rc/js/x86rt.mjs, which matches the Unicorn golden).
+// (double-double; the technique of the offline recompile oracle runtime in re/rc/js/, which matches the Unicorn golden).
 // Rounding modes: 0 nearest even, 1 down, 2 up, 3 toward zero.
 const F = Math.fround;
 const d64 = new Float64Array(1), u32 = new Uint32Array(d64.buffer), b64 = new BigInt64Array(d64.buffer);

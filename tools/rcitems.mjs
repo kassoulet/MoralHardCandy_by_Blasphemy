@@ -1,5 +1,5 @@
 // node tools/rcitems.mjs RCWEB OUT.json SEG K0 K1 : polygon items the original queues for the rasterizers, from the recompile (offline oracle).
-// RCWEB = a copy of web/recompile/ (mhc.gen.mjs is patched in place: a hook at the entries of 0x40660 textured and 0x3fd50 flat polygons).
+// RCWEB = a copy of re/oracle/recompile/ (mhc.gen.mjs is patched in place: a hook at the entries of 0x40660 textured and 0x3fd50 flat polygons).
 // Writes, per frame K0..K1, the list [kind, light index, [x,y,uz,vz,iz]...] in call order.
 import fs from 'fs';
 const [dir, out, SEG, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5], +process.argv[6]];
