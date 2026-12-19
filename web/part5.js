@@ -1,6 +1,7 @@
 // Part 5 (frames 2310-2823, 92.4-112.92 s): boxpipe2.3ds, a box pipe (Box05, 2688 vertices, 4200 faces) deformed by three sine waves,
 // flat faces lit per frame (halve + add the material colour of the light index), over havn2.png, takeaway.png on top.
 // Port of the part's frame function 0x1ebc0 and its music-event handler 0x1f0e0 (x87 at 53 bits, CW 0x127f: doubles, float32 at the original's stores).
+import {gradient} from './raster.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm,xform,faceOf} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
@@ -33,9 +34,12 @@ function applyEvent(s,code,time){
   else if(code===0x1510||code===0x1520){s.f28=f(0.7);s.f2c=2;s.f24=f(time);}
   else if(code===0x1514){s.f28=f(0.87);s.f2c=2;s.f24=f(time);}
 }
+// material colour table, built by the init 0x1e800 with 0x43880 gradients (raster.js gradient): black, black -> (12, 60, 155) over 128..227,
+// -> (60, 120, 200) over 228..255; equal to the table read from memory before (256/256 entries, Session 28)
+const MAT=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[12,60,155],128,100); gradient(p,[12,60,155],[60,120,200],228,28); return p; })();
 export class Part5{
   constructor(d,fx){
-    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=new Uint32Array(b64(d.mat)); this.ev=d.ev;
+    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=MAT; this.ev=d.ev;   // (part5.json still carries the dumped table, unused: equal to MAT)
     let o=0; const cut=n=>fx.subarray(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).slice().buffer);
     const r=cut(107*16*4),sd=new Uint32Array(107*16); for(let i=0;i<sd.length;i++) sd[i]=((255-r[4*i+3])<<24|r[4*i]<<16|r[4*i+1]<<8|r[4*i+2])>>>0;
