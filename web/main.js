@@ -85,6 +85,11 @@ function renderTe2rb(k){
   if(k!==lastK2+1){ surf2.fill(0); const tp=(k-1)*FT; T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp,0)); }
   lastK2=k; const t=k*FT; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t,0));
   for(let i=0;i<surf2.length;i++){ const p=surf2[i]; buf2[4*i]=p>>>16&255; buf2[4*i+1]=p>>>8&255; buf2[4*i+2]=p&255; buf2[4*i+3]=255; } }
+// timing hook for tools/ffperf.mjs: ms per frame of the port (render + RGBA conversion, no canvas upload) over frames k0..k1 of one part
+const PARTS=[[0,663,k=>renderPart0(buf0,k*FT,A0)],[664,1400,renderTe2rb],[1401,1880,renderPart3],[1881,2309,renderPart4],[2310,2824,renderPart5],[2825,3104,renderPart6],
+  [3105,3704,renderPart7],[3705,3864,renderPart8],[3865,4144,renderPart9],[4145,4624,renderPart10],[4625,4784,renderPart11],[4785,5304,renderPart12],[5305,5624,renderPart13],[5625,6368,renderPart14]];
+window.mhcTime=(k0,k1)=>{ const fn=PARTS.find(([a,b])=>k0>=a&&k1<=b)[2], t0=performance.now(); let worst=0;
+  for(let k=k0;k<=k1;k++){ const a=performance.now(); fn(k); worst=Math.max(worst,performance.now()-a); } shown=-1; return [(performance.now()-t0)/(k1-k0+1),worst]; };
 function draw(){
   const t=cur(), k=Math.floor(t/FT+1e-9), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   const show=(id,key)=>{ if(shown!==key){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id,0,64); shown=key; } };
