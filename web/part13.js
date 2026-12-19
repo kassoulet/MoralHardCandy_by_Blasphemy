@@ -1,8 +1,9 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
-// snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: only the
-// flare items (screen point and size of every 0x2fdb0 call of the ring loop) are ported and checked (320/320 frames, re/NOTES.md Session 27).
+// snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
+// (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view and the 2x upscale 0x1fe40 (0 px on 4 frames each).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
+import {stretchBlit,addSat} from './raster.js';
 const f=Math.fround;
 export const START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
@@ -37,4 +38,18 @@ export class Part13{
         xf315(f(sc*x),f(sc*y),f(sc*z),M,o,0); const X=f(o[0]),Yv=f(o[1]),Z=f(o[2]), iz=1/Z;
         out.push({ring:i,x:f(X*79*iz+f(179.2)),y:f(64-Yv*79*iz),s:f((S*7200)/(Z*Z)),z:Z}); } }
     return out; }
+  // the flares into the cleared 256x128 view (0x2fdb0 with flarec: nearest-texel stretch, saturated add, as part 11's flares)
+  drawFlares(k,view,F){ const VW=256,VH=128;
+    for(const p of this.flares(k)) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
+      for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*VW; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) view[d]=addSat(view[d],F.d[sr+(u>>>16)]); } }); }
+  // 0x1fe40: 2x upscale of the 256x128 view into the 512x256 screen: each source row expanded (pixel, then the average
+  // ((a & 0xfefefe) + (b & 0xfefefe)) >> 1 with its right neighbour; the last two pixels = the last source pixel), the rows in between =
+  // ((above >> 1) & 0x7f7f7f7f) + ((below >> 1) & 0x7f7f7f7f), the last row a copy of the one above it
+  upscale(src,sw,sh,dst,dw){
+    const row=(y,o)=>{ const r=y*sw; for(let x=0;x<sw-1;x++){ const a=src[r+x],b=src[r+x+1]; dst[o+2*x]=a; dst[o+2*x+1]=((a&0xfefefe)+(b&0xfefefe))>>>1; }
+      dst[o+dw-1]=src[r+sw-1]; dst[o+dw-2]=dst[o+dw-1]; };
+    row(0,0);
+    for(let y=0;y<sh-1;y++){ const o=(2*y+1)*dw; row(y+1,o+dw);
+      for(let x=0;x<dw;x++) dst[o+x]=(((dst[o-dw+x]>>>1)&0x7f7f7f7f)+((dst[o+dw+x]>>>1)&0x7f7f7f7f))>>>0; }
+    const o=(2*sh-1)*dw; for(let x=0;x<dw;x++) dst[o+x]=dst[o-dw+x]; }
 }
