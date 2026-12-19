@@ -1,5 +1,5 @@
 // Part 10 (part object 9, vtable 0x106d94: init 0x278b0, render 0x27cf0, event 0x284b0; frames 4145.., t >= 165.74 s): volum.3ds, a camera flight
-// through a textured tunnel with glowing pipes. IN PROGRESS (not in the player): camera and per-mesh matrices only.
+// through a textured tunnel with glowing pipes. In the player; 479/479 frames exact vs the recompile (tools/portvsrc.mjs RC part10 4145 4623).
 // Render 0x27cf0: dT = t - start, fr = float(dT*35); 0x36480 keyframes; 0x36810 view of camera03 (chosen by the init); light (0, 0, 1) through
 //   0x3b090/0x3b170/0x315f0 of the view; then two 0x36250 passes into a 512x256 render context of class 0x3c0a0 (object +0x48), not the
 //   usual 3D context: pass 1 with every mesh but Loft05 (0x35fd0/0x31fe0 mesh flag +0x10, context byte +0x428 = 1), pass 2 Loft05 alone
