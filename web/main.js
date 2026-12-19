@@ -80,7 +80,7 @@ function renderPart14(k){ P14.render(k,surf14); for(let i=0;i<surf14.length;i++)
 function renderPart13(k){ P13.render(k,surf13); for(let i=0;i<surf13.length;i++){ const p=surf13[i]; buf13[4*i]=p>>>16&255; buf13[4*i+1]=p>>>8&255; buf13[4*i+2]=p&255; buf13[4*i+3]=255; } }
 let lastK2=-1, rcmsg='';
 // part 2 on the frame grid: the target is never cleared by the original (stale pixels in rare dome cracks), so frame k is drawn over frame k-1;
-// after a seek one warm-up frame is drawn first (frames 665-1400 all exact that way, tools/portvsrc.mjs COLD=1)
+// after a seek one warm-up frame is drawn first (frames 664-1400 all exact that way, tools/portvsrc.mjs COLD=1)
 function renderTe2rb(k){
   if(k!==lastK2+1){ surf2.fill(0); const tp=(k-1)*FT; T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp,0)); }
   lastK2=k; const t=k*FT; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t,0));
