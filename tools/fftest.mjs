@@ -4,6 +4,7 @@ import {spawn} from 'child_process';import fs from 'fs';import http from 'http';
 const root=new URL('../web',import.meta.url).pathname;
 const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
 const PORT=9800+Math.floor(Math.random()*100), prof=fs.mkdtempSync(process.env.HOME+'/snap/firefox/common/mhc-test-');
+fs.writeFileSync(prof+'/user.js','user_pref("media.autoplay.default", 0);\nuser_pref("media.autoplay.blocking_policy", 0);\n');   // let the script-clicked Play start the AudioContext (music clock)
 const ff=spawn('firefox',['--headless','--remote-debugging-port='+PORT,'--profile',prof,'--no-remote'],{stdio:['ignore','ignore','pipe']});
 let ws=null;for(let i=0;i<60&&!ws;i++){await new Promise(r=>setTimeout(r,1000));try{const w=new WebSocket(`ws://127.0.0.1:${PORT}/session`);await new Promise((r,j)=>{w.onopen=r;w.onerror=j;});ws=w;}catch(e){}}
 let id=0;const pend={};ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pend[d.id])pend[d.id](d);else if(d.method==='log.entryAdded')console.log('LOG',d.params.level,(d.params.text||'').slice(0,200));};
@@ -28,6 +29,6 @@ for(const T of (process.argv[3]||'150.0,20.0').split(',').map(Number)){
 }
 // play / pause: time advances while playing, holds while paused
 const cur=()=>ev('+document.getElementById("seek").value/10');
-await ev('document.getElementById("pp").click()');await wait(5000);const a1=await cur();await ev('document.getElementById("pp").click()');await wait(300);const b1=await cur();await wait(2000);const b2=await cur();
+await ev('document.getElementById("pp").click()');await wait(5000);const a1=await cur();const src=await ev('window.clockSource&&window.clockSource()');console.log('clock source while playing:',src);if(!String(src).startsWith('music'))bad++;await ev('document.getElementById("pp").click()');await wait(300);const b1=await cur();await wait(2000);const b2=await cur();
 console.log('play: t',a1,'after 5 s from',(process.argv[3]||'150.0,20.0').split(',').pop(),'; paused at',b1,b2);if(!(a1>+(process.argv[3]||'20').split(',').pop()+2&&b1===b2))bad++;
 ff.kill();srv.close();fs.rmSync(prof,{recursive:true,force:true});process.exit(bad?1:0);

@@ -3,7 +3,21 @@
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
 let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
-const now=()=>performance.now()/1000, cur=()=>playing?Math.min(dur,tBase+(now()-wall0)):tBase;
+const now=()=>performance.now()/1000;
+// Clock = the music. The worklet posts libopenmpt's position after each 128-sample block it renders; the sound heard now is
+// that position + the AudioContext time elapsed since, minus that block and the output latency. Until the first position after
+// Play/seek/unpause arrives (module load, buffering) the picture holds at tBase; with no audio at all for 1 s (e.g. headless) it
+// falls back to the wall clock.
+let anc=null, waitSince=0, wallMode=false, expect=false;
+const lat=()=>128/ac.sampleRate+(ac.outputLatency||ac.baseLatency||0);
+function cur(){
+  if(!playing) return tBase;
+  if(anc) return Math.min(dur,Math.max(tBase,anc.pos+(ac.currentTime-anc.at)-lat()));
+  if(!wallMode&&now()-waitSince>1){ wallMode=true; wall0=now(); }
+  return wallMode?Math.min(dur,tBase+(now()-wall0)):tBase;
+}
+const rearm=()=>{ anc=null; waitSince=now(); wall0=now(); };
+window.clockSource=()=>(anc?'music':wallMode?'wall':'waiting')+(ac?' ctx '+ac.state+' lat '+(lat()*1000).toFixed(1)+' ms, picture '+cur().toFixed(3)+' s, last rendered music pos '+(cp.getCurrentTime()||0).toFixed(3)+' s, order '+cp.order+' row '+cp.row+', libopenmpt duration '+cp.duration:'');   // for tools/fftest.mjs
 let parts=[]; try{ const j=await (await fetch('assets/parts.json')).json(); parts=j.parts; dur=j.length; sk.max=Math.round(dur*10); }catch(e){}
 // parts.json = the original's 14-part table at music times.
 const FT=0.04, ready=true;   // the original's frame grid: frame k at t = k*0.04 s
@@ -120,13 +134,14 @@ async function start(){
   const {ChiptuneJsPlayer}=await import('./vendor/chiptune3.js');
   ac=new AudioContext(); cp=new ChiptuneJsPlayer({context:ac,repeatCount:0,interpolationFilter:8});cp.gain.connect(ac.destination);
   await new Promise(r=>cp.onInitialized(r));
-  buf=await (await fetch('assets/7kingsi2.xm')).arrayBuffer(); const t0=tBase; cp.play(buf); if(t0>0) cp.setPos(t0); playing=true; tBase=t0; wall0=now();   // a seek before the first Play is kept $('pp').textContent='Pause';
+  cp.onProgress(d=>{ if(!playing) return; if(expect){ if(Math.abs(d.pos-tBase)>2) return; expect=false; } anc={pos:d.pos,at:ac.currentTime}; });
+  buf=await (await fetch('assets/7kingsi2.xm')).arrayBuffer(); const t0=tBase; cp.play(buf); if(t0>0) cp.setPos(t0); playing=true; tBase=t0; expect=t0>0; rearm();   // a seek before the first Play is kept $('pp').textContent='Pause';
 }
-function seek(t){ t=Math.max(0,Math.min(dur-0.01,t)); tBase=t; wall0=now(); cp&&cp.setPos(t); shown=-1; }
+function seek(t){ t=Math.max(0,Math.min(dur-0.01,t)); tBase=t; expect=true; rearm(); cp&&cp.setPos(t); shown=-1; }
 async function toggle(){
   if(!started) return ready&&start();
-  if(playing){ cp.pause(); tBase=cur(); playing=false; $('pp').textContent='Play'; }
-  else { cp.unpause(); wall0=now(); playing=true; ac.resume(); $('pp').textContent='Pause'; }
+  if(playing){ tBase=cur(); cp.pause(); playing=false; anc=null; $('pp').textContent='Play'; }
+  else { rearm(); cp.unpause(); playing=true; ac.resume(); $('pp').textContent='Pause'; }
 }
 $('pp').onclick=toggle; $('b5').onclick=()=>seek(cur()-5); $('f5').onclick=()=>seek(cur()+5);
 sk.oninput=()=>seek(sk.value/10);
