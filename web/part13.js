@@ -1,0 +1,40 @@
+// Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
+// snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: only the
+// flare items (screen point and size of every 0x2fdb0 call of the ring loop) are ported and checked (320/320 frames, re/NOTES.md Session 27).
+import {mm,xf315} from './te2rb.js';
+import {sin as xsin,cos as xcos} from './libm.mjs';
+const f=Math.fround;
+export const START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
+const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
+const ry=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};   // 0x3abc0
+const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};                     // 0x3ad00 / 0x3ad80
+// object fields the event handler sets (+0x28..+0x48, float32), as observed by a hook on 0x20280 over 5305-5624 (handler not transcribed yet):
+// [first frame, f28, f2c, f30, f34, f38, f3c, f40, f44, f48]
+const EV=[[5305,1,212.14,0,0,212.14,0,0,0,0],[5344,1,213.74,0.9,4,212.14,0,0,0,0],[5384,1,213.74,0.9,4,215.34,4,0,-40,0],
+  [5424,1,216.94,-0.6,4,215.34,4,0,-40,0],[5464,1,218.54,0.9,4,215.34,4,0,-40,0],[5504,1,218.54,0.9,4,220.14,4,0,40,0],
+  [5544,1,221.74,-0.6,4,220.14,4,0,40,0],[5584,1,223.34,0.9,4,220.14,4,0,40,0]].map(([k,...v])=>[k,v.map(f)]);
+export class Part13{
+  state(k){ let v=EV[0][1]; for(const [k0,x] of EV) if(k>=k0) v=x; return v; }
+  // render 0x20294..0x2044c: S = f(0.5^((t - f2c)*f34) * f30 + f28) (global 0x1077c4), kick = 0.5^((t - f38)*f3c) * (f40, f44, f48);
+  // M = ry(dT*-0.821) * ry(f(sin(dT*-0.132))) * T(kick) * T(0, 0, dT*3 + 182) (order fitted: rotations about one axis and translations commute
+  // up to float rounding; 7 of the 24 orders give the original's floats on every point)
+  frame(k){ const t=k*0.04, dT=t-START, [f28,f2c,f30,f34,f38,f3c,f40,f44,f48]=this.state(k);
+    const S=f(Math.pow(0.5,(t-f2c)*f34)*f30+f28), r=Math.pow(0.5,(t-f38)*f3c);
+    const M=mm(mm(mm(ry(dT*-0.821),ry(xsin(dT*-0.132))),trans(r*f40,r*f44,r*f48)),trans(0,0,dT*3+182));
+    return {dT,S,f28,M}; }
+  // flare items (loop 0x204b1..0x2089f): ring i = 0..19 at angle (i + 0.5)*pi*0.05, radius R = f(100 sin), height Y = f(100 cos), n points
+  // (n = 20 when 100 sin*2pi*0.25 >= 20, else trunc(max(4, R*2pi*0.25))); point j at angle (i*0.5 + j)*2pi/n, displaced by three sine waves
+  // (constants 61/0.0131/0.0109, 60/0.0031/0.0081/0.0141/0.0021, 63/0.0101/0.0121 and time phases dT*0.5231 .. dT*0.4312), normalised, scaled by
+  // f((S - f28)*30 + 100), through M (0x315f0), projected x = X*79/Z + f(179.2), y = 64 - Y*79/Z on the 256x128 view, size f(S*7200/Z^2)
+  flares(k){ const {dT,S,f28,M}=this.frame(k), P=[.5231,.6312,.5631,.5012,.4231,.4312].map(c=>dT*c), sc=f((S-f28)*30+100), o=new Float64Array(3), out=[];
+    for(let i=0;i<20;i++){ const ang=(i+0.5)*Math.PI*0.05, R=f(xsin(ang)*100), Y=f(xcos(ang)*100), raw=(xsin(ang)*100)*(2*Math.PI)*0.25;
+      let n; if(raw>4&&raw>=20) n=20; else { const r2=R*(2*Math.PI)*0.25; n=r2>4?r2:4; } n=Math.trunc(n);
+      for(let j=0;j<n;j++){ const a=(i*0.5+j)*((2*Math.PI)/n), Z0=f(R*xsin(a)), X0=R*xcos(a);
+        const X1=61*xcos(Y*0.0131+P[0])*xsin(Z0*0.0109+P[1])+X0, Xs=f(X1);
+        const cosC=xcos(X1*0.0101+P[4]), Y1=Y+60*xsin((Y*0.0031+X1*0.0081)+P[2])*xcos((Z0*0.0141+X1*0.0021)+P[3]), Ys=f(Y1);
+        const Z1=Z0+63*cosC*xsin(Y1*0.0121+P[5]), Zs=f(Z1);
+        const L=f(Math.sqrt((Xs*Xs+Ys*Ys)+Z1*Zs)); let x=Xs,y=Ys,z=Zs; if(L>0){ const iv=1/L; x=f(Xs*iv); y=f(Ys*iv); z=f(Zs*iv); }
+        xf315(f(sc*x),f(sc*y),f(sc*z),M,o,0); const X=f(o[0]),Yv=f(o[1]),Z=f(o[2]), iz=1/Z;
+        out.push({ring:i,x:f(X*79*iz+f(179.2)),y:f(64-Yv*79*iz),s:f((S*7200)/(Z*Z)),z:Z}); } }
+    return out; }
+}
