@@ -51,6 +51,12 @@ let P9=null; const surf9=new Uint32Array(PW*PH), buf9=new Uint8ClampedArray(PW*P
 (async()=>{ try{ const m=await import('./part9.js'); const [d,fx]=await Promise.all([fetch('assets/part9.json').then(r=>r.json()),infl('assets/part9_fx.bin')]);
   P9=new m.Part9(d,fx); }catch(e){ console.warn('part 9 port unavailable',e); } })();
 function renderPart9(k){ P9.render(k,surf9); for(let i=0;i<surf9.length;i++){ const p=surf9[i]; buf9[4*i]=p>>>16&255; buf9[4*i+1]=p>>>8&255; buf9[4*i+2]=p&255; buf9[4*i+3]=255; } }
+// Part 10 (frames 4145-4623, 165.8-184.92 s) in JS: part10.js (volum.3ds tunnel through an S-buffer, sbuffer.js; light volumes; scroll sprite and flash), stateless per frame.
+let P10=null; const surf10=new Uint32Array(PW*PH), buf10=new Uint8ClampedArray(PW*PH*4), id10=new ImageData(buf10,PW,PH);
+(async()=>{ try{ const m=await import('./part10.js'); const [d,fx,tl,tb]=await Promise.all([fetch('assets/part10.json').then(r=>r.json()),infl('assets/part10_fx.bin'),fetch('assets/part10_tex.json').then(r=>r.json()),infl('assets/part10_tex.bin')]);
+  const tb4=new Uint32Array(tb.byteOffset%4?tb.slice().buffer:tb.buffer,tb.byteOffset%4?0:tb.byteOffset,tb.length>>2);
+  P10=new m.Part10(d,fx,{list:tl,bin:tb4}); }catch(e){ console.warn('part 10 port unavailable',e); } })();
+function renderPart10(k){ P10.render(k,surf10); for(let i=0;i<surf10.length;i++){ const p=surf10[i]; buf10[4*i]=p>>>16&255; buf10[4*i+1]=p>>>8&255; buf10[4*i+2]=p&255; buf10[4*i+3]=255; } }
 let lastK2=-1, rcmsg='';
 // part 2 on the frame grid: the target is never cleared by the original (stale pixels in rare dome cracks), so frame k is drawn over frame k-1;
 // after a seek one warm-up frame is drawn first (frames 665-1400 all exact that way, tools/portvsrc.mjs COLD=1)
@@ -76,6 +82,7 @@ function draw(){
   else if(js.checked&&P7&&k>=3105&&k<=3704){ if(shown!==-1-k){ renderPart7(k); show(id7,-1-k); } }
   else if(js.checked&&P8&&k>=3705&&k<=3864){ if(shown!==-1-k){ renderPart8(k); show(id8,-1-k); } }
   else if(js.checked&&P9&&k>=3865&&k<=4144){ if(shown!==-1-k){ renderPart9(k); show(id9,-1-k); } }
+  else if(js.checked&&P10&&k>=4145&&k<=4623){ if(shown!==-1-k){ renderPart10(k); show(id10,-1-k); } }
   else if(RC&&rcb.checked&&RC.ready){ const im=RC.image(RC.frameOf(t)); if(im) show(im,-100000-k); rcmsg=im?' (recompile)':' - computing frame '+k+' (recompile)...'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - not ported yet'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
