@@ -2,6 +2,7 @@
 // manboy/walking/patt/magnet sprites. Frame function 0x21910, event handler 0x21c20 (rows 0x1d20 toggles the "walking" caption, 0x1d30 hides it).
 // Read from the original's memory (re/p8_export.py): the two colour tables of the flat faces and the part's images as the init leaves them
 // (background, the 8-bit manboy image + palette, three run-length sprites); everything else is derived from flares.3ds or the code.
+import {gradient} from './part10.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
@@ -34,11 +35,15 @@ export function pulse(rest,t,out=new Float32Array(rest.length)){
   return out;
 }
 
+// colour table 0, built by the init 0x213f0 with 0x43880 gradients (part10.js gradient): black, black -> (8, 14, 22) over 128..227, -> (8, 16, 26) over
+// 228..255; equal to the table read from memory (256/256, Session 28). Table 1's gradient colours are products of a value computed earlier in the init
+// (0x215ab: x * floats 0x1017b9..0x1017c5), not traced yet: still read from memory.
+const TABLE0=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[8,14,22],128,100); gradient(p,[8,14,22],[8,16,26],228,28); return p; })();
 export class Part8{
   constructor(d,fx){
     this.meshes=d.meshes.slice(0,2).map(M=>{ const local=localVertices(new Float32Array(b64(M.v)),M.m.map(f)), F=new Uint16Array(b64(M.f));
       return {name:M.name,local,f:F,node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f))}; });
-    this.tables=d.tables.map(t=>new Uint32Array(b64(t)));
+    this.tables=d.tables.map(t=>new Uint32Array(b64(t))); this.tables[0]=TABLE0;   // table 0 derived (equal to the dump), table 1 still the dump
     let o=0; const cut=n=>fx.slice(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).buffer); this.manH=d.man_h; this.man=cut(W*d.man_h); this.pal=new Uint32Array(cut(1024).buffer);
     this.spr={}; for(const s of d.sprites){ const n=s.w*s.h; this.spr[s.key]={w:s.w,h:s.h,d:new Uint32Array(cut(4*n).buffer),m:cut(n)}; }
