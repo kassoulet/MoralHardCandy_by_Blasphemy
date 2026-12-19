@@ -1,6 +1,7 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
-// (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view and the 2x upscale 0x1fe40 (0 px on 4 frames each).
+// (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view, the 2x upscale 0x1fe40 and the
+// orange blit 0x30e30 (0 px on 4 frames each).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
@@ -42,6 +43,8 @@ export class Part13{
   drawFlares(k,view,F){ const VW=256,VH=128;
     for(const p of this.flares(k)) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
       for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*VW; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) view[d]=addSat(view[d],F.d[sr+(u>>>16)]); } }); }
+  // 0x30e30 at (0, 0) (row fn 0x83155, as part 8): orange.png as an 8-bit image + palette, dst = paddusb(dst, pal[index]) on all 4 bytes
+  orange(surf,ix,pal){ for(let i=0;i<surf.length;i++){ const p=pal[ix[i]], d=surf[i]; let r=0; for(let q=0;q<32;q+=8) r|=Math.min(255,(d>>>q&255)+(p>>>q&255))<<q; surf[i]=r>>>0; } }
   // 0x1fe40: 2x upscale of the 256x128 view into the 512x256 screen: each source row expanded (pixel, then the average
   // ((a & 0xfefefe) + (b & 0xfefefe)) >> 1 with its right neighbour; the last two pixels = the last source pixel), the rows in between =
   // ((above >> 1) & 0x7f7f7f7f) + ((below >> 1) & 0x7f7f7f7f), the last row a copy of the one above it
