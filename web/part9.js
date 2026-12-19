@@ -1,5 +1,6 @@
 // Part 9 (part object 8, vtable 0x106ca4; frames 3865-4144, t = 154.54..165.74 s): spiff1.3ds, a spiky geosphere morphing towards a sphere
 // (GeoSphere0) around a static inner mesh, camera kicked on every 16th music row. Frame function 0x22cc0, event handler 0x23190.
+import {gradient} from './part10.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
@@ -29,16 +30,22 @@ export function morph(rest,w,tt,out=new Float32Array(rest.length)){
 const SWAP=162.54;
 const KICKS=[[154.54,5,[0,0,40]],[156.14,5,[-50,0,40]],[157.74,8,[0,40,0]],[159.34,8,[0,-40,0]],[160.94,5,[0,40,0]],[162.54,8,[-50,0,80]],[164.14,8,[50,0,60]]];
 
+// colour tables built by the init 0x22770 with 0x43880 gradients (part10.js gradient), equal to the tables read from memory before (256/256 entries each, Session 28):
+// GeoSphere0 of spiff1: black, black -> (255, 190, 20) over 128..227, -> (255, 220, 100) over 228..255; inner: all black (its average span only halves the
+// background); 4xbold: black, black -> (255, 160, 20) over 128..227, -> white over 228..255
+const mkTable=g=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); for(const a of g) gradient(p,...a); return p; };
+const TABLE_A=mkTable([[[0,0,0],[255,190,20],128,100],[[255,190,20],[255,220,100],228,28]]), TABLE_BLACK=mkTable([]),
+  TABLE_B=mkTable([[[0,0,0],[255,160,20],128,100],[[255,160,20],[255,255,255],228,28]]);
 export class Part9{
   constructor(d,fx){
     const mesh=M=>{ const local=localVertices(new Float32Array(b64(M.v)),M.m.map(f)), w=new Float32Array(local.length/3);
       for(let i=0;i<w.length;i++){ const x=local[3*i],y=local[3*i+1],z=local[3*i+2]; w[i]=f(1/Math.sqrt((y*y+x*x)+z*z)); }
       return {name:M.name,local,w,f:new Uint16Array(b64(M.f)),node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f))}; };
-    const T=(d.tables||[]).map(t=>new Uint32Array(b64(t)));
+    const T=[TABLE_A,TABLE_BLACK];   // (part9.json still carries the dumped tables, unused: equal to these)
     // scene A = spiff1.3ds (GeoSphere0 morphing, half-add span; inner static, average span); scene B = 4xbold.3ds (GeoSphere0, half-add span),
     // swapped in by the event handler's case 5 (0x232e6: object +0x48/+0x3c/+0x30 = +0x44/+0x38/+0x2c) at the row of 162.54 s
     this.sceneA=d.meshes.map((M,i)=>Object.assign(mesh(M),{table:T[i],span:i?avgSpan:halfAddSpan}));
-    this.sceneB=d.meshesB?d.meshesB.map(M=>Object.assign(mesh(M),{table:new Uint32Array(b64(d.tableB)),span:halfAddSpan})):[];
+    this.sceneB=d.meshesB?d.meshesB.map(M=>Object.assign(mesh(M),{table:TABLE_B,span:halfAddSpan})):[];
     let o=0; const cut=n=>fx.slice(o,o+=n);
     this.bg=cut(W*H); this.pal=new Uint32Array(cut(1024).buffer);
     const s=d.strip, n=s.w*s.h; this.strip={w:s.w,h:s.h,d:new Uint32Array(cut(4*n).buffer),m:cut(n)};
