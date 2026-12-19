@@ -45,7 +45,7 @@ See `re/NOTES.md` (running log), `WRITEUP-asm.md`, `WRITEUP-effects.md`.
 
 
 ## Seek
-Part 3: the object state is replayed from the part's first frame (no geometry), the picture is a function of it. Parts 1-2: frame k is a function of k alone, except that part 2 never clears its target (a pixel in a rare crack between dome polygons keeps the previous frame's value): the player draws frame k over k-1 and, after a seek, renders one warm-up frame first (exact on all part-2 frames, see the table). The recompile seeks from checkpoints every 100 frames.
+Part 3: the object state is replayed from the part's first frame (no geometry), the picture is a function of it. Parts 1-2: frame k is a function of k alone, except that part 2 never clears its target (a pixel in a rare crack between dome polygons keeps the previous frame's value): the player draws frame k over k-1 and, after a seek, renders one warm-up frame first (exact on all part-2 frames, see the table). Parts 4-14: frame k is a function of k; the per-part state that depends on the past is recomputed from the part's start on every frame: the music-row events (parts 5, 6, 13, 14: the transcribed handlers run over the row list), part 6's tile grid and part 13's 70 snowflakes (the C library rand replayed from the seed it has at the part's start, read from memory). No checkpoints are needed; the offline recompile seeks from checkpoints every 100 frames.
 
 ## Size note
 The site (`web/`) no longer holds the recompile: `re/oracle/recompile/` (38 MB: generated code 5.9 MB, boot snapshot 5 MB, 63 checkpoints as page deltas 26 MB) stays in the repository as the offline oracle (`tools/rcframes.mjs`, `tools/rchook.mjs`, `tools/rcitems.mjs`); `web/assets/` holds the per-part data.
