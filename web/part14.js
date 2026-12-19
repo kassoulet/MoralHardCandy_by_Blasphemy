@@ -10,6 +10,7 @@ import {normals,lightIdx} from './part3.js';
 import {PROJ} from './part12.js';
 const f=Math.fround, W=512, H=256;
 export const START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
+const ROW_2E00=234.74;   // music time of order 0x2e row 0 (re/golden/rows.json)
 // 0x31030: row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
 export function sprite(surf,sp,x,y,o,T){
   if(!(o>0)) return;   // o <= 0 draws nothing (re/NOTES.md, part 1)
@@ -70,8 +71,9 @@ export class Part14{
   lightIdx(k){ const N=normCols(this.view(k)), L=[N[2],N[6],N[10]]; return lightIdx(this.restN,L); }
   draw3d(k,surf){ const V=deform(this.rest,this.nrm,bones(this.T(k)),new Float32Array(this.nrm.length)), LI=this.lightIdx(k,V), S={buf:surf,w:W,h:H,pitch:W};
     for(const it of this.items(k,V)) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.table[LI[it.j]]),it.back); }
-  // fade state (object +0x10 start, +0x18 rate, doubles) as observed by a hook on the render: rate 0 until frame 5868, then (234.74, 1/18)
-  fadeState(k){ return k>=5869?[234.74,0.05555555555555555]:[224.94,0]; }
+  // fade state (object +0x10 start, +0x18 rate, doubles): the start call 0x24500 clears the rate; the event handler 0x254c0 on music position 0x2e00
+  // sets +0x10 = that row's time (234.74 s, re/golden/rows.json) and +0x18 = 1/18 (double 0x3fac71c71c71c71c); events up to t are applied before the render
+  fadeState(k){ return k*0.04>=ROW_2E00?[ROW_2E00,1/18]:[START,0]; }
   // logo (0x25008..0x250e3): blogo1 centred ((512 - w)/2, (256 - h)/2) at opacity f(clamp((T - 50)*0.012, 0, 1)) (0x31030)
   logo(k,surf){ let a=(this.T(k)+-50)*0.012; a=0>=a?0:(1<=a?1:a); const L=this.logo_; sprite(surf,L,Math.trunc((W-L.w)/2),Math.trunc((H-L.h)/2),f(a),this.T_); }
   // fade (0x250e8..0x2544f) while the rate > 0: F = clamp(1 - (t - start)*rate, 0, 1), g = f(F*2); for i < 512

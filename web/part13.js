@@ -1,7 +1,7 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution with a zoom feedback and upscaled, ring curves, snowflakes, a flash.
 // In the player since Session 28: 320/320 frames exact vs the recompile (tools/portvsrc.mjs RC part13 5305 5624). Images and tables are read from
-// the original's memory (re/p13_export.py); the event handler's values are observed by hook (EV, FLASH below).
+// the original's memory (re/p13_export.py); the event handler 0x20ed0 is transcribed (handlerState) and replayed on the music rows.
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
@@ -12,11 +12,24 @@ export const START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
 const ry=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};   // 0x3abc0
 const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};                     // 0x3ad00 / 0x3ad80
-// object fields the event handler sets (+0x28..+0x48, float32), as observed by a hook on 0x20280 over 5305-5624 (handler not transcribed yet):
-// [first frame, f28, f2c, f30, f34, f38, f3c, f40, f44, f48]
-const EV=[[5305,1,212.14,0,0,212.14,0,0,0,0],[5344,1,213.74,0.9,4,212.14,0,0,0,0],[5384,1,213.74,0.9,4,215.34,4,0,-40,0],
-  [5424,1,216.94,-0.6,4,215.34,4,0,-40,0],[5464,1,218.54,0.9,4,215.34,4,0,-40,0],[5504,1,218.54,0.9,4,220.14,4,0,40,0],
-  [5544,1,221.74,-0.6,4,220.14,4,0,40,0],[5584,1,223.34,0.9,4,220.14,4,0,40,0]].map(([k,...v])=>[k,v.map(f)]);
+// event handler 0x20ed0 (read), on the music rows of the part (re/golden/rows.json via re/p13_export.py: [position, time], applied when time <= t,
+// before the render; the start call 0x20060 sets f28 = 1, f2c = f38 = f(start), the rest 0, +0x10 = start, +0x18 = 0):
+//   row byte 0x20: f30 = 0.9, f34 = 4, f2c = f(time); 0x2a10, 0x2b10: f30 = -0.6, f34 = 4, f2c = f(time);
+//   0x2900, 0x2a00: kick (f40, f44, f48) = (0, -40, 0), f3c = 4, f38 = f(time); 0x2b00: kick (0, 40, 0), f3c = 4, f38 = f(time);
+//   0x2b00: flash +0x10 = time - 6, +0x18 = 0.012; 0x2b2f: +0x10 = time - 0.1, +0x18 = 1.5
+const P13_START=212.14000000000001;
+// the part's music rows the handler acts on ([order<<8|row, time] from re/golden/rows.json, i.e. the XM's timing; the other rows change nothing)
+const ROWS13=[[0x2920,213.74],[0x2a00,215.34],[0x2a10,216.94],[0x2a20,218.54],[0x2b00,220.14],[0x2b10,221.74],[0x2b20,223.34],[0x2b2f,224.84]];
+function handlerState(rows,t){
+  const v={f28:1,f2c:f(P13_START),f30:0,f34:0,f38:f(P13_START),f3c:0,kick:[0,0,0],T10:P13_START,R18:0};
+  for(const [pos,time] of rows){ if(time>t) break;
+    if(pos===0x2b00){ v.R18=0.012; v.T10=time+-6; }
+    if(pos===0x2b2f){ v.R18=1.5; v.T10=time+-0.1; }
+    if((pos&0xff)===0x20){ v.f30=f(0.9); v.f34=4; v.f2c=f(time); }
+    if(pos===0x2900||pos===0x2a00){ v.f3c=4; v.kick=[0,-40,0]; v.f38=f(time); }
+    if(pos===0x2b00){ v.f3c=4; v.kick=[0,40,0]; v.f38=f(time); }
+    if(pos===0x2a10||pos===0x2b10){ v.f30=f(-0.6); v.f34=4; v.f2c=f(time); } }
+  return v; }
 // snowflakes: 70 records (time, x, y0, speed, sprite) seeded by the start call 0x20060 with the C library rand (Watcom LCG, as part 6) from the
 // seed it finds then (read from memory by a hook: 3383441457) and the part's start time (the object's double 212.14000000000001, the music
 // row time; the literal 212.14 gives off-by-one y on later frames): sprite = snefnug[rand%4] (heights 48, 78, 64, 100), x = rand%200 + rand%100 - 100,
@@ -33,19 +46,17 @@ export function snowflakes(k){
       else out.push([q.sp,q.x,y]); } }
   return out;
 }
-// flash state (object +0x10 start, +0x18 rate, doubles) as observed by the same hook: [first frame, start, rate]
-const FLASH=[[5305,212.14000000000001,0],[5504,214.14000000000001,0.012],[5621,224.74,1.5]];
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
 const C_INT=336000000;   // float at 0x1016dd: flare intensity = C / z^3
 export class Part13{
   // d, fx: re/p13_export.py (tables and images read from the original's memory at frame 5305)
-  constructor(d,fx){ if(!d) return;
+  constructor(d,fx){ this.rows=ROWS13; if(!d) return;
     const lo=b64(d.lo); this.curveCtx={lo,basis:d.basis,segment:Part6.prototype.segment}; this.W8=lo.slice(0x6a0,0x7a0);
     let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
     const [fw,fh]=d.flare, [ow,oh]=d.orange; this.flare={w:fw,h:fh,pitch:fw,d:u32(fw*fh)}; this.pal=u32(256);
     const sp=d.snow.map(([w,h])=>({w,h,d:u32(w*h)})); this.ix=cut(ow*oh); for(const q of sp) q.m=cut(q.w*q.h); this.snow=sp;
     this.view=new Uint32Array(256*128); }
-  state(k){ let v=EV[0][1]; for(const [k0,x] of EV) if(k>=k0) v=x; return v; }
+  state(k){ const v=handlerState(this.rows,k*0.04); return [v.f28,v.f2c,v.f30,v.f34,v.f38,v.f3c,...v.kick]; }
   // render 0x20294..0x2044c: S = f(0.5^((t - f2c)*f34) * f30 + f28) (global 0x1077c4), kick = 0.5^((t - f38)*f3c) * (f40, f44, f48);
   // M = ry(dT*-0.821) * ry(f(sin(dT*-0.132))) * T(kick) * T(0, 0, dT*3 + 182) (order fitted: rotations about one axis and translations commute
   // up to float rounding; 7 of the 24 orders give the original's floats on every point)
@@ -109,7 +120,7 @@ export class Part13{
   // v = trunc(((((g - 0.5) + 0.1 sin(i*0.075 + dT*8.521)) + 0.1 cos(i*0.213 - dT*9.331)) + 0.1 cos(i*2.178 - dT*24.5421) + 0.1 sin(i*2.805 + dT*28.5621)
   // + 0.1 sin(i*4.23 - dT*10.4721))*255) clamped to 0..255, entry = (v, trunc(v*0.9), trunc(v*0.6)) as R, G, B; a 512x256 view of that one row
   // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: row fn [0x1078dc] = 0x8306f, saturated add
-  flash(k,surf){ const t=k*0.04; let st=FLASH[0]; for(const e of FLASH) if(k>=e[0]) st=e; const [,T0,rate]=st; if(!(rate>0)) return;
+  flash(k,surf){ const t=k*0.04, h=handlerState(this.rows,t), T0=h.T10, rate=h.R18; if(!(rate>0)) return;
     let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-T_START, g=f(F*2)+-0.5;
     const A=dT*8.521, B=dT*9.331, C=dT*24.5421, D=dT*28.5621, E=dT*10.4721, row=new Uint32Array(512);
     for(let i=0;i<512;i++){ const s1=xsin(i*0.075+A)*0.1, c2=xcos(i*0.213-B)*0.1, c3=xcos(i*2.178-C)*0.1, s4=xsin(i*2.805+D)*0.1, s5=xsin(i*4.23-E)*0.1;
