@@ -2,7 +2,7 @@
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
 // (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view, the 2x upscale 0x1fe40 and the
 // orange blit 0x30e30 (0 px on 4 frames each), the per-ring curve 0x2d1a0 (part6.js curve, 40/40 calls 0 px; tables read from memory),
-// the snowflake schedule (sprite, x, y of every draw, 320/320 frames).
+// the snowflake schedule (sprite, x, y of every draw, 320/320 frames), the zoom feedback 0x1f930 (0 px on 4 frames).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
@@ -56,6 +56,32 @@ export class Part13{
         xf315(f(sc*x),f(sc*y),f(sc*z),M,o,0); const X=f(o[0]),Yv=f(o[1]),Z=f(o[2]), iz=1/Z;
         out.push({ring:i,x:f(X*79*iz+f(179.2)),y:f(64-Yv*79*iz),s:f((S*7200)/(Z*Z)),z:Z}); } }
     return out; }
+  // 0x1f930: zoom feedback on the 256x128 view, in place. Offsets U(c) = trunc((11 - c)*S*120), V(r) = trunc((4 - r)*S*120) (8.8 fixed point)
+  // on a 17x9 grid; 16x16 blocks walked away from the centre block (11, 4) in four quadrants, each block from its corner nearest the centre
+  // (0x1f370 / 0x1f4d0 / 0x1f640 / 0x1f7b0), offsets interpolated with truncated /16 steps; per pixel the span 0x8256c samples the view
+  // bilinearly at the pixel + (u, v)/256 (weights W[((v>>5)&7)*32 + ((u>>5)&7)*4 ..+3], B|R and G channels as one exact integer sum,
+  // rounded /256 by the 1.5*2^60 double trick, the G byte taken from bit 32) and writes new - new/8 + old/8 per channel
+  warp(view,S,W8){
+    const VW=256, U=[], V=[], d16=x=>(x<0?-Math.floor(-x/16):Math.floor(x/16));
+    for(let r=0;r<9;r++){ U.push([]); V.push([]); for(let c=0;c<17;c++){ U[r].push(Math.trunc(((11-c)*S)*120)); V[r].push(Math.trunc(((4-r)*S)*120)); } }
+    const span=(i0,step,u,v,du,dv)=>{ let i=i0;
+      for(let n=0;n<16;n++,i+=step,u=(u+du)|0,v=(v+dv)|0){
+        const wi=((v>>5)&7)*32+((u>>5)&7)*4, src=i+(u>>8)+(v>>8)*VW, p=[view[src],view[src+1],view[src+VW],view[src+VW+1]];
+        let acc=0; for(let q=0;q<4;q++) acc+=W8[wi+q]*((p[q]&0xff00ff)+((p[q]>>>8)&255)*4294967296);
+        let r=acc/256, fl=Math.floor(r); if(r-fl>0.5||(r-fl===0.5&&fl%2!==0)) fl++;
+        const lo=fl%4294967296, hi=Math.floor(fl/4294967296)&255, e=((lo&0xffff00ff)|(hi<<8))>>>0, d=view[i];
+        view[i]=((e-((e>>>3)&0x1f1f1f))+((d>>>3)&0x1f1f1f))>>>0; } };
+    // block (c, r) from start corner S0 with x-neighbour X, y-neighbour Y, opposite O; pixel step sx (+-1), row step sy (+-1)
+    const block=(c,r,S0,X,Y,O,x0,y0,sx,sy)=>{
+      let du=d16(X[0]-S0[0]), dv=d16(X[1]-S0[1]); const eu=d16(Y[0]-S0[0]), ev=d16(Y[1]-S0[1]), ddu=d16(d16(O[0]-Y[0])-du), ddv=d16(d16(O[1]-Y[1])-dv);
+      let u=S0[0], v=S0[1];
+      for(let j=0;j<16;j++){ span((r*16+y0+sy*j)*VW+c*16+x0,sx,u,v,du,dv); u+=eu; v+=ev; du+=ddu; dv+=ddv; } };
+    const P=(r,c)=>[U[r][c],V[r][c]];
+    for(let r=4;r<8;r++) for(let c=11;c<16;c++) block(c,r,P(r,c),P(r,c+1),P(r+1,c),P(r+1,c+1),0,0,1,1);      // 0x1f370
+    for(let r=4;r<8;r++) for(let c=10;c>=0;c--) block(c,r,P(r,c+1),P(r,c),P(r+1,c+1),P(r+1,c),15,0,-1,1);   // 0x1f4d0
+    for(let r=3;r>=0;r--) for(let c=11;c<16;c++) block(c,r,P(r+1,c),P(r+1,c+1),P(r,c),P(r,c+1),0,15,1,-1);  // 0x1f640
+    for(let r=3;r>=0;r--) for(let c=10;c>=0;c--) block(c,r,P(r+1,c+1),P(r+1,c),P(r,c+1),P(r,c),15,15,-1,-1); // 0x1f7b0
+  }
   // the flares into the cleared 256x128 view (0x2fdb0 with flarec: nearest-texel stretch, saturated add, as part 11's flares)
   drawFlares(k,view,F){ const VW=256,VH=128;
     for(const p of this.flares(k)) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
