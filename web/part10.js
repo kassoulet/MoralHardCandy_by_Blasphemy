@@ -9,6 +9,7 @@ import {hermite,viewMatrix,localVertices,mm,xform,faceOf} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
 import {nodeMatrix,blit} from './part7.js';
 import {flash} from './te2rbfx.js';
+import {insertPolygon,insertVolumePolygon} from './sbuffer.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=165.74, FIRST_FRAME=4145, LAST_FRAME=4623;   // parts.json: 165.74..184.94 s; a hook saw 0x27cf0 called on every frame 4145-4623
@@ -67,8 +68,11 @@ function gradient(pal,B,A,start,count){
 // the light-volume palette, rebuilt by the render each frame with the same constants: black -> (255, 156, 30) over 0..127, then -> (255, 240, 180) over 128..255
 export const VOLPAL=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[255,156,30],0,128); gradient(p,[255,156,30],[255,240,180],128,128); return p; })();
 export class Part10{
-  constructor(d,fx){
+  // tex = {list: part10_tex.json, bin: Uint32Array of part10_tex.bin}: the materials' textures, read from the original's memory (tools/hk_p10tex.mjs)
+  constructor(d,fx,tex){
     this.cam=d.cam;
+    this.matOf=[]; this.tex=[];
+    if(tex) tex.list.forEach((m,i)=>{ this.tex[i]={w:m.w,h:m.h,mask:m.mask,d:tex.bin.subarray(m.off,m.off+m.n)}; for(const mi of m.meshes) this.matOf[mi]=i; });
     if(d.sprite&&fx){ const n=d.sprite.w*d.sprite.h; this.sprite={w:d.sprite.w,h:d.sprite.h,d:new Uint32Array(fx.slice(0,4*n).buffer),m:fx.slice(4*n,5*n)}; }   // scroll sprite [obj+0x1c], read from memory (re/p10_export.py)
     this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f),(M.pivot[0]||M.pivot[1]||M.pivot[2])?M.pivot.map(f):null),f:new Uint16Array(b64(M.f)),
       node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)),uv:M.uv?new Float32Array(b64(M.uv)):null}));   // one key per track in volum.3ds: static node matrices
@@ -97,6 +101,19 @@ export class Part10{
   // are kept, flagged (item +0x30), on the meshes the init passes to 0x322f0(1) (yver, yverarm01..05, Loft05) and dropped elsewhere; items are drawn
   // front to back (bucket 4095 first; within a bucket the last queued first).
   // Checked against the original's 0x3c2d0/0x3d790 calls on 4145-4623: the item lists are equal (values and order) on 479/479 frames.
+  // one frame k into surf (Uint32Array 512x256, every pixel written): the two 0x36250 passes into the S-buffer (sbuffer.js), 0x3d520 with the
+  // gap colour 0x071020 (the render's ebx), 0x3e6f0 with the volume palette and G = f(0.01 * (4.0 * 65536)) (scene +0x30, context +0x424),
+  // then the 2D layer: scroll sprite (0x31030) and the flash effect (0x2fdb0), and the 1-pixel border.
+  render(k,surf){
+    const rows=[[],[],[]].map(()=>Array.from({length:256},()=>[])), [p0,p1]=this.items(k), V=it=>it.vs.map(v=>({x:v.sx,y:v.sy,uz:v.uz,vz:v.vz,iz:v.iz}));
+    for(const it of p0) insertPolygon(rows[0],V(it),it.back,this.matOf[it.mi]);
+    for(const it of p1) insertVolumePolygon(rows[0],rows[1],rows[2],V(it),it.back,this.matOf[it.mi]);
+    const T=this.tex, A=r=>r.map(s=>[s.x0,s.x1,s.uz,s.vz,s.duz,s.dvz,s.iz,s.diz,s.mat,T[s.mat]?.w,T[s.mat]?.mask]), B=r=>r.map(s=>[s.x0,s.x1,s.iz,s.diz]);
+    drawSpans(surf,512,256,rows[0].map(A),T,0x071020);
+    lightVolumes(surf,512,256,rows[1].map(B),rows[2].map(B),VOLPAL,f(f(0.01)*(4*65536)));
+    this.sprites(k,surf); this.effect(k,surf);
+    const W=512,H=256; for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // border cleared by the main loop (as parts 8, 9)
+  }
   items(k){ const Ms=this.matrices(k), out=[[],[]];
     this.meshes.forEach((m,mi)=>{ const pass=m.name==='Loft05'?1:0, two=TWO.test(m.name), C=xform(m.local,Ms[mi]), uv=m.uv, q=out[pass];
       for(let j=0;j<m.f.length/3;j++){
