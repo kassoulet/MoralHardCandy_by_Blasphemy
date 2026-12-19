@@ -1,0 +1,81 @@
+// Part 14 (part object 13, vtable 0x106cd4: init 0x24100, start 0x24500, render 0x24530; frames 5625-6368, t >= 224.94 s): scrollbg, checkers,
+// blogo1, boxphere.3ds. NOT IN THE PLAYER YET (re/NOTES.md Session 28): ported and checked so far: the 2D background layer.
+import {stretchBlit} from './raster.js';
+import {mm,xf315} from './te2rb.js';
+import {sin as xsin,cos as xcos} from './libm.mjs';
+import {xform,faceOf} from './te2rb.js';
+import {flatPoly,halfAddSpan} from './raster.js';
+import {nodeMatrix} from './part7.js';
+import {normals,lightIdx} from './part3.js';
+import {PROJ} from './part12.js';
+const f=Math.fround, W=512, H=256;
+export const START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
+// 0x31030: row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
+export function sprite(surf,sp,x,y,o,T){
+  const op=Math.trunc(f(o*256)), A=o>=1||op>=255;
+  for(let yy=Math.max(0,y);yy<Math.min(H,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(W,x+sp.w);xx++){
+    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx, d=surf[i], w=A?sa:T[op*256+sa]; let r=0;
+    for(let c=0;c<24;c+=8) r|=((((d>>>c&255)*w>>8)+(A?(s>>>c&255):((s>>>c&255)*op>>8)))&255)<<c; surf[i]=r>>>0; }
+}
+// tiling start of the render's scroll loops: y = off % period (C remainder), lowered by the period while h + y > 0
+const startY=(off,h,period)=>{ let y=off%period; while(h+y>0) y-=period; return y; };
+// checker columns (0x24605..0x24a0d): [speed, x, opacity]; each column y from trunc(T*speed), the 24x256 checkers sprite tiled down
+const COLS=[[1.2,400,0.2],[0.8,424,0.5],[0.4,448,0.2],[0.8,40,0.1],[0.4,64,0.3],[0.6,88,0.1]];
+const rx=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};   // 0x3ab20
+const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};                     // 0x3ad80
+const DEPTHK=f(4096/1000);   // far 1000 (init: 0x36190)
+function normCols(M){const S=mid(); for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
+const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
+const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
+const ry=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};   // 0x3abc0
+const rz=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[0]=c;m[1]=s;m[4]=-s;m[5]=c;return m;};   // 0x3ac60
+// per-bone phase factors, float table at 0x107804
+const BONE=[2,2,2,2,2,2,2,2,2,-2];
+// the ten bend directions (loop 0x24ae4..0x24c36): bone i = (-1, 0, 0) through rz(b)*ry(a), a = f(BONE[i]*(Tf*0.01) + i*1.3962634015954636),
+// b = f(sin((1 + i*0.0904)*(Tf*0.0231) + i)*0.4), Tf = f(T) (the product order is the one whose zero entry matches the hooked matrices)
+export function bones(T){ const Tf=f(T), out=[], o=new Float64Array(3);
+  for(let i=0;i<10;i++){ const a=BONE[i]*(Tf*0.01)+i*1.3962634015954636, b=xsin((1+i*0.0904)*(Tf*0.0231)+i)*0.4;
+    xf315(-1,0,0,mm(rz(b),ry(a)),o,0); out.push(f(o[0]),f(o[1]),f(o[2])); }
+  return out; }
+// vertex bend (0x24c6e..0x24d88): p = rest; for each bone c: w = (n.c*0.5 + 0.5)^32 (n = the engine's vertex normal), s = w*100, p += f(s*c) (float32 adds)
+export function deform(rest,nrm,B,out){
+  for(let j=0;j<nrm.length/3;j++){ let x=rest[5*j],y=rest[5*j+1],z=rest[5*j+2]; const nx=nrm[3*j],ny=nrm[3*j+1],nz=nrm[3*j+2];
+    for(let c=0;c<10;c++){ const vx=B[3*c],vy=B[3*c+1],vz=B[3*c+2]; let w=((ny*vy+nx*vx)+nz*vz)*0.5+0.5; w*=w; w*=w; w*=w; w*=w; w*=w; const s=w*100;
+      x=f(x+f(s*vx)); y=f(y+f(s*vy)); z=f(z+f(s*vz)); }
+    out[3*j]=x; out[3*j+1]=y; out[3*j+2]=z; }
+  return out; }
+export class Part14{
+  // d, fx: re/p14_export.py (images read from the original's memory at frame 5625; T = the 256x256 opacity table of row fn 0x82f07)
+  constructor(d,fx){ if(!d) return;
+    let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
+    const [bw,bh]=d.bg; this.bg={w:bw,h:bh,pitch:bw,d:u32(bw*bh)};
+    const spr=([w,h])=>{ const q={w,h,d:u32(w*h)}; q.m=cut(w*h); return q; }; this.chk=spr(d.chk); this.logo=spr(d.logo); this.T_=cut(65536);
+    const nv=d.nv; const M=d.mesh; this.faces=new Uint16Array(b64(M.f)); this.node=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)); this.table=Uint32Array.from(d.table);
+    this._rest3=new Float32Array(3*nv); this.rest=new Float32Array(cut(20*nv).buffer); this.nrm=new Float32Array(cut(12*nv).buffer);
+    for(let j=0;j<nv;j++) for(let c=0;c<3;c++) this._rest3[3*j+c]=this.rest[5*j+c];
+    const R=Float32Array.from(this.node); R[12]=R[13]=R[14]=0; this.restN=xform(normals(this._rest3,this.faces),normCols(R)); }
+  // render time in frames: T = (t - start)*25 (double, object +8 = 224.94)
+  T(k){ return (k*0.04-START)*25; }
+  // camera (0x24e1c..0x24f21): view = rz(f(T*0.01)) * ry(f(sin(T*0.0081)*0.6)) * rx(f(cos(T*0.0061)*0.6)) * T(0, 0, T*0.1 + 250)
+  // (order fitted: the only one of the 24 giving the hooked matrix on 744/744 frames)
+  view(k){ const T=this.T(k); return mm(mm(mm(rz(T*0.01),ry(xsin(T*0.0081)*0.6)),rx(xcos(T*0.0061)*0.6)),trans(0,0,T*0.1+250)); }
+  // 3D pass items (0x36250): the bent Box01, back faces kept and flagged, by depth bucket, last queued first in a bucket (as part 12)
+  items(k,V){ const M=mm(this.node,mm(this.view(k),PROJ)), C=xform(V,M), Fc=this.faces, q=[];
+    for(let j=0;j<Fc.length/3;j++){ const P=[0,1,2].map(i=>{const a=Fc[3*j+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
+      const r=faceOf(P,false,0,DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,j,vs:r.vs,back:r.back}); }
+    q.sort((a,b)=>a.idx-b.idx||b.n-a.n); return q; }
+  // light index: face normals of the REST mesh (the bend does not update them: the normals of the bent mesh give 2146/2321 indices off at 5625,
+  // the rest ones 0), turned by normCols(node rotation); light = third column of normCols(view)
+  lightIdx(k){ const N=normCols(this.view(k)), L=[N[2],N[6],N[10]]; return lightIdx(this.restN,L); }
+  draw3d(k,surf){ const V=deform(this.rest,this.nrm,bones(this.T(k)),new Float32Array(this.nrm.length)), LI=this.lightIdx(k,V), S={buf:surf,w:W,h:H,pitch:W};
+    for(const it of this.items(k,V)) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.table[LI[it.j]]),it.back); }
+  // 2D layer (0x24548..0x24a0d): scrollbg (128x128) blown up 4x by 0x2fd90 (stretch 0x2f8e0, copy row fn 0x826d7) centred at (2w, 2h + y),
+  // y from trunc(T*1.6) with period 4h; then the checker columns
+  background(k,surf){ const T=this.T(k), B=this.bg, S={w:W,h:H,pitch:W};
+    for(let y=startY(Math.trunc(T*1.6),B.h,4*B.h);y<H;y+=4*B.h)
+      stretchBlit(S,B,f(2*B.w),f(2*B.h+y),4,4,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
+        for(let yy=0;yy<h;yy++,v=(v+dv)>>>0){ const sr=(v>>>16)*B.pitch; let u=u0>>>0,dd=start+yy*W; for(let x=0;x<w;x++,dd++,u=(u+du)>>>0) surf[dd]=B.d[sr+(u>>>16)]; } });
+    const C=this.chk;
+    for(const [sp,x,op] of COLS) for(let y=startY(Math.trunc(T*sp),C.h,C.h);y<H;y+=C.h) sprite(surf,C,x,y,f(op),this.T_);
+  }
+}
