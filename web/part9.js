@@ -1,6 +1,6 @@
 // Part 9 (part object 8, vtable 0x106ca4; frames 3865-4144, t = 154.54..165.74 s): spiff1.3ds, a spiky geosphere morphing towards a sphere
 // (GeoSphere0) around a static inner mesh, camera kicked on every 16th music row. Frame function 0x22cc0, event handler 0x23190.
-import {gradient} from './part10.js';
+import {gradient} from './raster.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';

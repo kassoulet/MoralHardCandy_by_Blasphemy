@@ -1,7 +1,7 @@
 // Part 11 (part object 10, vtable 0x106d64: init 0x26b50, render 0x26ec0, event 0x27740; frames 4625.., t >= 184.94 s): cigar.3ds, Box01 drawn
 // as flat polygons with anti-aliased wire edges, plus a flare sprite on each of its vertices (object +0x44 of class 0x26970, drawer 0x26940).
 // Frames 4625-4784 exact vs the recompile (tools/portvsrc.mjs RC part11 4625 4784).
-import {gradient} from './part10.js';
+import {gradient} from './raster.js';
 import {hermite,viewMatrix,localVertices,mm,xform,faceOf,wire} from './te2rb.js';
 import {flatPoly,addSpan,addSat,stretchBlit} from './raster.js';
 import {nodeMatrix} from './part7.js';

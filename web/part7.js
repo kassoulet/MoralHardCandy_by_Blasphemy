@@ -4,6 +4,7 @@
 //   wire edges with the AA line 0x2ff80); then sprites (0x31030) by event flags and a caption per camera.
 // Event handler 0x29500 (music rows): 0x1920 camera index 0; 0x1a20 "camera02" (0x36460) and caption 1; 0x1b20 "camera03" and caption 2;
 //   0x1a20/0x1a2a/0x1a2f show three sprites, 0x1b10 hides them.
+import {gradient} from './raster.js';
 import {hermite,viewMatrix,localVertices,mm,xform,faceOf,wire} from './te2rb.js';
 import {sin as xsin,cos as xcos,atan2 as xatan2} from './libm.mjs';
 import {normals,lightIdx} from './part3.js';
@@ -59,11 +60,19 @@ export function blit(surf,sp,x,y){
     for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*a>>8)+(s>>>k&255))&255)<<k; surf[i]=r>>>0; }
 }
 const DEPTHK=f(4096/1200);   // far distance 1200 (init: 0x36190 with 1200.0)
+// the four colour tables, built by the init 0x28c70 with 0x43880 gradients (part10.js gradient) and the palette filter 0x43990 at 0.7
+// (byte = trunc(byte * f(0.7)), the product not rounded to float32): black -> (255, 110, 10) over 0..255, filtered; black -> (40, 60, 80) over 0..127 ->
+// (140, 160, 180) over 128..255, filtered; black -> (220, 110, 20) over 64..255, filtered; black -> (200, 200, 200) over 64..255. Equal to the tables
+// read from memory before (256/256 entries each, Session 28)
+const TABLES=(()=>{ const mk=g=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); for(const a of g) gradient(p,...a); return p; };
+  const filt=p=>p.map(v=>{ let r=0; for(let c=0;c<24;c+=8) r|=Math.min(255,Math.trunc((v>>>c&255)*f(0.7)))<<c; return r>>>0; });
+  return [filt(mk([[[0,0,0],[255,110,10],0,256]])), filt(mk([[[0,0,0],[40,60,80],0,128],[[40,60,80],[140,160,180],128,128]])),
+    filt(mk([[[0,0,0],[220,110,20],64,192]])), mk([[[0,0,0],[200,200,200],64,192]])]; })();
 export class Part7{
   constructor(d,fx){
     const bg=fx; let o=512*256*3; this.spr={}; for(const s of d.sprites||[]){ const n=s.w*s.h; this.spr[s.off]={w:s.w,h:s.h,d:new Uint32Array(fx.slice(o,o+4*n).buffer),m:fx.slice(o+4*n,o+5*n)}; o+=5*n; }
     this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const r=Math.min(255,Math.trunc(f(0.35)*i)),g=Math.min(255,Math.trunc(f(0.19)*i)),b=Math.min(255,Math.trunc(f(0.041)*i)); this.ramp[i]=((r<<16|g<<8|b)&0xfefeff)>>>0;}   // 0x2fe70(0.35, 0.19, 0.041)
-    this.cams=d.cams; this.bg=bg; this.tables=(d.tables||[]).map(s=>new Uint32Array(b64(s)));
+    this.cams=d.cams; this.bg=bg; this.tables=TABLES;   // (part7.json still carries the dumped tables, unused: equal to TABLES)
     this.meshes=(d.meshes||[]).map(M=>prepare({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),node:M.rot?nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)):null,f:new Uint16Array(b64(M.f)),ff:new Uint8Array(b64(M.ff)),mat:new Uint8Array(b64(M.mat)),table:M.table})); }
   camera(t){ return t>=ROW_CAM3?'Camera03':t>=ROW_CAM2?'Camera02':'Camera01'; }
   // per mesh: world (spin * node, 0x32390) * (view * projection), the matrix 0x31690 transforms its local vertices with

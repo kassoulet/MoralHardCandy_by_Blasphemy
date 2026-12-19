@@ -5,7 +5,7 @@ import {flatPoly,halfAddSpan,affinePoly,addTextureSpan} from './raster.js';
 import {nodeMatrix,blit} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {gradient} from './part10.js';
+import {gradient} from './raster.js';
 const f=Math.fround, W=512, H=256;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=191.34, FIRST_FRAME=4785, LAST_FRAME=5304;

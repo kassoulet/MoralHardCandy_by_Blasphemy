@@ -2,7 +2,7 @@
 // manboy/walking/patt/magnet sprites. Frame function 0x21910, event handler 0x21c20 (rows 0x1d20 toggles the "walking" caption, 0x1d30 hides it).
 // Read from the original's memory (re/p8_export.py): the two colour tables of the flat faces and the part's images as the init leaves them
 // (background, the 8-bit manboy image + palette, three run-length sprites); everything else is derived from flares.3ds or the code.
-import {gradient} from './part10.js';
+import {gradient} from './raster.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';

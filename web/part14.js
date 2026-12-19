@@ -8,7 +8,7 @@ import {flatPoly,halfAddSpan} from './raster.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {PROJ} from './part12.js';
-import {gradient} from './part10.js';
+import {gradient} from './raster.js';
 const f=Math.fround, W=512, H=256;
 export const START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
 const ROW_2E00=234.74;   // music time of order 0x2e row 0 (re/golden/rows.json)
