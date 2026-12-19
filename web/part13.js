@@ -1,11 +1,12 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
-// snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
-// (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view, the 2x upscale 0x1fe40 and the
-// orange blit 0x30e30 (0 px on 4 frames each), the per-ring curve 0x2d1a0 (part6.js curve, 40/40 calls 0 px; tables read from memory),
-// the snowflake schedule (sprite, x, y of every draw, 320/320 frames), the zoom feedback 0x1f930 (0 px on 4 frames).
+// snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution with a zoom feedback and upscaled, ring curves, snowflakes, a flash.
+// In the player since Session 28: 320/320 frames exact vs the recompile (tools/portvsrc.mjs RC part13 5305 5624). Images and tables are read from
+// the original's memory (re/p13_export.py); the event handler's values are observed by hook (EV, FLASH below).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
+import {Part6} from './part6.js';
+import {blit} from './part7.js';
 const f=Math.fround;
 export const START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
@@ -32,7 +33,18 @@ export function snowflakes(k){
       else out.push([q.sp,q.x,y]); } }
   return out;
 }
+// flash state (object +0x10 start, +0x18 rate, doubles) as observed by the same hook: [first frame, start, rate]
+const FLASH=[[5305,212.14000000000001,0],[5504,214.14000000000001,0.012],[5621,224.74,1.5]];
+const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
+const C_INT=336000000;   // float at 0x1016dd: flare intensity = C / z^3
 export class Part13{
+  // d, fx: re/p13_export.py (tables and images read from the original's memory at frame 5305)
+  constructor(d,fx){ if(!d) return;
+    const lo=b64(d.lo); this.curveCtx={lo,basis:d.basis,segment:Part6.prototype.segment}; this.W8=lo.slice(0x6a0,0x7a0);
+    let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
+    const [fw,fh]=d.flare, [ow,oh]=d.orange; this.flare={w:fw,h:fh,pitch:fw,d:u32(fw*fh)}; this.pal=u32(256);
+    const sp=d.snow.map(([w,h])=>({w,h,d:u32(w*h)})); this.ix=cut(ow*oh); for(const q of sp) q.m=cut(q.w*q.h); this.snow=sp;
+    this.view=new Uint32Array(256*128); }
   state(k){ let v=EV[0][1]; for(const [k0,x] of EV) if(k>=k0) v=x; return v; }
   // render 0x20294..0x2044c: S = f(0.5^((t - f2c)*f34) * f30 + f28) (global 0x1077c4), kick = 0.5^((t - f38)*f3c) * (f40, f44, f48);
   // M = ry(dT*-0.821) * ry(f(sin(dT*-0.132))) * T(kick) * T(0, 0, dT*3 + 182) (order fitted: rotations about one axis and translations commute
@@ -83,9 +95,36 @@ export class Part13{
     for(let r=3;r>=0;r--) for(let c=10;c>=0;c--) block(c,r,P(r+1,c+1),P(r+1,c),P(r,c+1),P(r,c),15,15,-1,-1); // 0x1f7b0
   }
   // the flares into the cleared 256x128 view (0x2fdb0 with flarec: nearest-texel stretch, saturated add, as part 11's flares)
-  drawFlares(k,view,F){ const VW=256,VH=128;
-    for(const p of this.flares(k)) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
+  drawFlares(k,view,F){ this.drawFlaresItems(this.flares(k),view,F); }
+  drawFlaresItems(items,view,F){ const VW=256,VH=128;
+    for(const p of items) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
       for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*VW; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) view[d]=addSat(view[d],F.d[sr+(u>>>16)]); } }); }
+  // per-ring point lists of the flare loop (0x207cb..0x20845: x, y of each flare and the byte lo[0x74 + min(255, trunc(C/f(z^3)))]),
+  // doubled (0x208fc: f(x*2), f(y*2)) for the curve 0x2d1a0 (part 6's closed cardinal curve), one call per ring
+  rings(items){ const lo=this.curveCtx.lo, R=[];
+    for(const p of items){ const Z3=f((p.z*p.z)*p.z); let i=Math.trunc(C_INT/Z3); if(i>=255) i=255;
+      (R[p.ring]??=[]).push(f(p.x*2),f(p.y*2),lo[0x74+i],0); }
+    return R; }
+  // end flash (0x20aaf..0x20e5a) while the rate +0x18 > 0: F = clamp((t - start)*rate, 0, 1), g = f(F*2); for i = 0..511
+  // v = trunc(((((g - 0.5) + 0.1 sin(i*0.075 + dT*8.521)) + 0.1 cos(i*0.213 - dT*9.331)) + 0.1 cos(i*2.178 - dT*24.5421) + 0.1 sin(i*2.805 + dT*28.5621)
+  // + 0.1 sin(i*4.23 - dT*10.4721))*255) clamped to 0..255, entry = (v, trunc(v*0.9), trunc(v*0.6)) as R, G, B; a 512x256 view of that one row
+  // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: saturated add
+  flash(k,surf){ const t=k*0.04; let st=FLASH[0]; for(const e of FLASH) if(k>=e[0]) st=e; const [,T0,rate]=st; if(!(rate>0)) return;
+    let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-T_START, g=f(F*2)+-0.5;
+    const A=dT*8.521, B=dT*9.331, C=dT*24.5421, D=dT*28.5621, E=dT*10.4721, row=new Uint32Array(512);
+    for(let i=0;i<512;i++){ const s1=xsin(i*0.075+A)*0.1, c2=xcos(i*0.213-B)*0.1, c3=xcos(i*2.178-C)*0.1, s4=xsin(i*2.805+D)*0.1, s5=xsin(i*4.23-E)*0.1;
+      let v=Math.trunc(((((g+s1)+c2)+c3)+s4+s5)*255); v=v<=0?0:(v>=255?255:v);
+      row[i]=(v<<16|Math.trunc(v*0.9)<<8|Math.trunc(v*0.6))>>>0; }
+    for(let y=0;y<256;y++){ const o=y*512, n=(y&1)?1:2; for(let x=0;x<512;x++){ let d=surf[o+x]; for(let r=0;r<n;r++) d=addSat(d,row[x]); surf[o+x]=d; } } }
+  // one frame k: the flares into the cleared 256x128 view, zoom feedback, 2x upscale to the screen, orange.png added, the 20 ring curves,
+  // the snowflakes (0x31030, opacity 1), the flash, a 1-pixel black border
+  render(k,surf){ const v=this.view; v.fill(0); const items=this.flares(k);
+    this.drawFlaresItems(items,v,this.flare); this.warp(v,this.frame(k).S,this.W8); this.upscale(v,256,128,surf,512); this.orange(surf,this.ix,this.pal);
+    const R=this.rings(items); for(const pts of R) Part6.prototype.curve.call(this.curveCtx,surf,pts,pts.length/4);
+    for(const [sp,x,y] of snowflakes(k)) blit(surf,this.snow[sp],x,y);
+    this.flash(k,surf);
+    for(let x=0;x<512;x++)surf[x]=surf[255*512+x]=0; for(let y=0;y<256;y++)surf[y*512]=surf[y*512+511]=0;   // 1-pixel black border (as part 12)
+    return surf; }
   // 0x30e30 at (0, 0) (row fn 0x83155, as part 8): orange.png as an 8-bit image + palette, dst = paddusb(dst, pal[index]) on all 4 bytes
   orange(surf,ix,pal){ for(let i=0;i<surf.length;i++){ const p=pal[ix[i]], d=surf[i]; let r=0; for(let q=0;q<32;q+=8) r|=Math.min(255,(d>>>q&255)+(p>>>q&255))<<q; surf[i]=r>>>0; } }
   // 0x1fe40: 2x upscale of the 256x128 view into the 512x256 screen: each source row expanded (pixel, then the average
