@@ -41,6 +41,8 @@ References: the original code under Unicorn (`re/gold.py`, real x87 control word
 ## Sync note
 Parts are switched by **music-position events** (order<<8|row from MIDAS), within-part animation uses the PIT-derived demo time (double `[0x10c7e8]`). Seek = set the module position and demo time together.
 
+**Known sync problem (2026-12-19, not fixed).** The picture clock now follows libopenmpt's play position (Session 29), but the port's music timeline (`re/golden/rows.json`, from `re/xmtime.py`) ignores the XM's pattern loops (E6x), which libopenmpt plays: libopenmpt's song is 324.22 s long vs 259.74 s, and its position falls behind the pictures (measured: order 11 row 23 vs the timeline's order 12 row 7 at 61.5 s; order 38 row 25 vs order 49 row 37 at 253.5 s). The player stops the music at 259.74 s. Whether the original's MIDAS/BASS plays those loops has not been checked; the goldens were made with this loop-free timeline fed to MIDAS.
+
 See `re/NOTES.md` (running log), `WRITEUP-asm.md`, `WRITEUP-effects.md`.
 
 
