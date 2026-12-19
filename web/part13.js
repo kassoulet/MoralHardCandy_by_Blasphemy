@@ -1,7 +1,7 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
 // (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view, the 2x upscale 0x1fe40 and the
-// orange blit 0x30e30 (0 px on 4 frames each).
+// orange blit 0x30e30 (0 px on 4 frames each), the per-ring curve 0x2d1a0 (part6.js curve, 40/40 calls 0 px; tables read from memory).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';

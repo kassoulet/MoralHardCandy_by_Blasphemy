@@ -58,9 +58,10 @@ export class Part6{
       x0=x1; y0=y1; st.i30=(st.i30+di)|0;
     }
   }
-  // 0x2d1a0: closed curve through the points, tangents 0.5*(P[i+1]-P[i-1]) (float32 difference, then halved)
-  curve(surf,pts){
-    const n=1024, P=i=>[pts[4*i],pts[4*i+1]], I=i=>pts[4*i+2], T=(a,b)=>[f(f(pts[4*a]-pts[4*b])*0.5),f(f(pts[4*a+1]-pts[4*b+1])*0.5)], st={i30:0};
+  // 0x2d1a0: closed curve through the n points (x, y, intensity, - per 4 entries), tangents 0.5*(P[i+1]-P[i-1]) (float32 difference, then halved)
+  // (also used by part 13 with its own tables: Part6.prototype.curve.call({lo, basis, segment}, surf, pts, n))
+  curve(surf,pts,n=1024){
+    const P=i=>[pts[4*i],pts[4*i+1]], I=i=>pts[4*i+2], T=(a,b)=>[f(f(pts[4*a]-pts[4*b])*0.5),f(f(pts[4*a+1]-pts[4*b+1])*0.5)], st={i30:0};
     let T0=T(1,n-1);
     for(let i=0;i<n-2;i++){ const T1=T(i+2,i); this.segment(surf,P(i),T0,P(i+1),T1,I(i),I(i+1),st); T0=T1; }
     const Tl=T(0,n-2); this.segment(surf,P(n-2),T0,P(n-1),Tl,I(n-2),I(n-1),st);
