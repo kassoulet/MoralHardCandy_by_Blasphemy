@@ -1,7 +1,8 @@
 // Part 13 (part object 12, vtable 0x106bb4: init 0x1ffd0, start 0x20060, render 0x20280; frames 5305-5624, t >= 212.14 s): orange.png, flarec,
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution and upscaled, plus snowflakes. NOT IN THE PLAYER YET: ported and checked so far
 // (re/NOTES.md Session 27): the flare items (320/320 frames), the flare drawing into the view, the 2x upscale 0x1fe40 and the
-// orange blit 0x30e30 (0 px on 4 frames each), the per-ring curve 0x2d1a0 (part6.js curve, 40/40 calls 0 px; tables read from memory).
+// orange blit 0x30e30 (0 px on 4 frames each), the per-ring curve 0x2d1a0 (part6.js curve, 40/40 calls 0 px; tables read from memory),
+// the snowflake schedule (sprite, x, y of every draw, 320/320 frames).
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
@@ -15,6 +16,22 @@ const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};
 const EV=[[5305,1,212.14,0,0,212.14,0,0,0,0],[5344,1,213.74,0.9,4,212.14,0,0,0,0],[5384,1,213.74,0.9,4,215.34,4,0,-40,0],
   [5424,1,216.94,-0.6,4,215.34,4,0,-40,0],[5464,1,218.54,0.9,4,215.34,4,0,-40,0],[5504,1,218.54,0.9,4,220.14,4,0,40,0],
   [5544,1,221.74,-0.6,4,220.14,4,0,40,0],[5584,1,223.34,0.9,4,220.14,4,0,40,0]].map(([k,...v])=>[k,v.map(f)]);
+// snowflakes: 70 records (time, x, y0, speed, sprite) seeded by the start call 0x20060 with the C library rand (Watcom LCG, as part 6) from the
+// seed it finds then (read from memory by a hook: 3383441457) and the part's start time (the object's double 212.14000000000001, the music
+// row time; the literal 212.14 gives off-by-one y on later frames): sprite = snefnug[rand%4] (heights 48, 78, 64, 100), x = rand%200 + rand%100 - 100,
+// y0 = rand%(h + 256) - h, speed = f(rand%140 + 20). Each frame (0x209c2): y = trunc((t - time)*speed + y0); y > 256 -> respawn at time t
+// (sprite, x as above, y0 = -h - rand%24, speed) and not drawn, else drawn at (x, y) with 0x31030 (opacity 1)
+const SEED=3383441457, T_START=212.14000000000001, SNOW_H=[48,78,64,100];
+export function snowflakes(k){
+  let s=SEED>>>0; const rnd=()=>{s=(Math.imul(s,0x41c64e6d)+0x3039)>>>0;return (s>>>16)&0x7fff;}, fl=[];
+  for(let i=0;i<70;i++){ const sp=rnd()%4, a=rnd()%200, b=rnd()%100, h=SNOW_H[sp], y0=rnd()%(h+256)-h; fl.push({T:T_START,sp,x:b+a-100,y0,v:f(rnd()%140+20)}); }
+  let out=[];
+  for(let kk=FIRST_FRAME;kk<=k;kk++){ const t=kk*0.04; out=[];
+    for(const q of fl){ const y=Math.trunc((t-q.T)*q.v+q.y0);
+      if(y>256){ q.T=t; q.sp=rnd()%4; const a=rnd()%200, b=rnd()%100; q.x=b+a-100; q.y0=-SNOW_H[q.sp]-rnd()%24; q.v=f(rnd()%140+20); }
+      else out.push([q.sp,q.x,y]); } }
+  return out;
+}
 export class Part13{
   state(k){ let v=EV[0][1]; for(const [k0,x] of EV) if(k>=k0) v=x; return v; }
   // render 0x20294..0x2044c: S = f(0.5^((t - f2c)*f34) * f30 + f28) (global 0x1077c4), kick = 0.5^((t - f38)*f3c) * (f40, f44, f48);
