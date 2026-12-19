@@ -76,6 +76,60 @@ export function flatPoly(surf, vs, span, reverse = false) {
   }
 }
 
+// 0x40060: affine textured triangle (polygons with more vertices are fanned from vertex 0 by 0x405c0). vs = [{x, y, u, v}] float32 (u, v in
+// texture units, vertex +0x38/+0x3c), texScale = f(texture width * 65536). du/dx and dv/dx from the first three vertices (determinant and its
+// reciprocal at the demo's CW 0x127f, the rest at 0x0b3f: stores round up, fistp = ceil); the left edge carries x, u, v (steps stored float32,
+// start values from the unrounded steps), the right edge x only; per row u = ceil((du/dx * f32up(x0 - xL) + uL) * texScale), likewise v.
+// span(buf, start, count, u, v, du, dv): 16.16 texture coordinates.
+export function affinePoly(surf, vs, texScale, span, reverse = false) {
+  const n = vs.length, dir = reverse ? -1 : 1, A = vs[0], B = vs[1], C = vs[2];
+  const det = (B.y - C.y) * (A.x - C.x) - (B.x - C.x) * (A.y - C.y);
+  if (det === 0) return;
+  const inv = 1 / det;
+  const dudx = ((B.y - C.y) * (A.u - C.u) - (B.u - C.u) * (A.y - C.y)) * inv;
+  const dvdx = ((B.y - C.y) * (A.v - C.v) - (B.v - C.v) * (A.y - C.y)) * inv;
+  const dudxF = f32up(dudx), dvdxF = f32up(dvdx), du = ceilI(dudx * texScale), dv = ceilI(dvdx * texScale);
+  const { top, bottom, minY } = topBottom(vs);
+  if (top === bottom) return;
+  let row = ceilI(minY) * surf.pitch, left = top, right = top, rightRows = 0;
+  let xL = 0, uL = 0, vL = 0, sL = 0, sU = 0, sV = 0, xR = 0, sR = 0;
+  for (;;) {
+    const next = ring(left, dir, n), a = vs[left], b = vs[next];
+    const yA = ceilI(a.y); let leftRows = ceilI(b.y) - yA;
+    if (leftRows > 0) {
+      const fr = yA - a.y, r = 1 / (b.y - a.y), slope = (b.x - a.x) * r, eu = (b.u - a.u) * r, ev = (b.v - a.v) * r;
+      sL = f32up(slope); sU = f32up(eu); sV = f32up(ev);
+      xL = f32up(slope * fr + a.x); uL = f32up(eu * fr + a.u); vL = f32up(ev * fr + a.v);
+    }
+    left = next;
+    while (leftRows > 0) {
+      while (rightRows <= 0) {
+        const nr = ring(right, -dir, n), er = edge(vs[right], vs[nr]);
+        rightRows = er.rows; if (er.valid) { sR = er.slope; xR = er.x; }
+        right = nr;
+      }
+      const rows = Math.min(leftRows, rightRows);
+      leftRows -= rows; rightRows -= rows;
+      for (let k = 0; k < rows; k++) {
+        const x0 = ceilI(xL), x1 = ceilI(xR), fx = f32up(x0 - xL);
+        const u = ceilI((dudxF * fx + uL) * texScale), v = ceilI((dvdxF * fx + vL) * texScale);
+        if (x1 - x0 > 0) span(surf.buf, row + x0, x1 - x0, u, v, du, dv);
+        xL = f32up(xL + sL); xR = f32up(xR + sR); uL = f32up(uL + sU); vL = f32up(vL + sV); row += surf.pitch;
+      }
+    }
+    if (left === bottom) return;
+  }
+}
+// 0x835e7: additive (paddusb) nearest-texel span, texel offset ((u & mask) >> 14 | (v & mask) >> 6) bytes, i.e. a 256-dword row stride
+export function addTextureSpan(texBuf, mask) {
+  return (buf, i, n, u, v, du, dv) => {
+    while (n-- > 0) {
+      buf[i] = addSat(buf[i], texBuf[(((u & mask) >>> 14) | ((v & mask) >>> 6)) >>> 2]); i++;
+      u = (u + du) | 0; v = (v + dv) | 0;
+    }
+  };
+}
+
 // Plane gradients of a textured polygon (0x406e0..0x40a5c), taken on the consecutive vertex triple (A,B,C) with the largest |area|.
 // Returns d/dx and d/dy of 1/z, u/z, v/z and their values at the screen origin; u and v are scaled by texture width * 65536 (16.16).
 function gradients(vs, texScale) {

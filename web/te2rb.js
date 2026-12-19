@@ -92,7 +92,7 @@ export class Te2rb{
     if(cs[0]|cs[1]|cs[2]){P.forEach((p,i)=>p.fl=(fl>>i)&1); P=clip(P); if(!P)return null;}
     else P.forEach((p,i)=>p.fl=(fl>>i)&1);
     const vs=P.map(p=>{const iz=1/p.c[2];   // 0x33f70 projection
-      const v={c:p.c,sx:f((256*p.c[0])*iz+255.5),sy:f(127.5-(128*p.c[1])*iz),fl:p.fl};
+      const v={c:p.c,sx:f((256*p.c[0])*iz+255.5),sy:f(127.5-(128*p.c[1])*iz),fl:p.fl,uv:p.uv};
       if(tex){const k=f(f(0.01)/p.c[2]);v.iz=k;v.uz=f(k*p.uv[0]);v.vz=f(k*p.uv[1]);} return v;});
     const dep=f(((p(P,0)+p(P,1))+p(P,2))*f(1/3));   // 0x340a0
     const idx=rint(4095-dep*sc);
