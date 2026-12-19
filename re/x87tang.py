@@ -60,6 +60,8 @@ def tangents(fr,P):
     """fr: frames, P: (n,3) float32 values -> (ti,to) arrays float32 (non-looping track, n>=3, tcb=0). Order as the driver 0x37490: first, interior, last."""
     n=len(fr);ti=np.zeros((n,3),f32);to=np.zeros((n,3),f32); K=[key(float(fr[i]),[float(x) for x in P[i]]) for i in range(n)]
     def take(k,o0): return [k[o0+4*c] for c in range(3)]
+    if n==2:   # driver 0x37490 with 2 keys: 0x373d0 / 0x37430, to[0] = ti[1] = float32((P1 - P0) * (1 - tension)), tension 0
+        d=(P[1].astype(float)-P[0].astype(float)).astype(f32); to[0]=d; ti[1]=d; return ti,to
     run('first',{'edx':K[0],'ebx':K[1],'ecx':K[2]},{})
     to[0]=take(K[0],0x28)
     for i in range(1,n-1):

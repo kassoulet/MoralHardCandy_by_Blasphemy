@@ -39,7 +39,7 @@ function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) 
 // (0x34d70 welds vertices with equal positions, 0x34a70 finds the face across each edge, 0x34560 with threshold 0.5 set by 0x36690):
 // edge e of face j is drawn when no face shares it, or when the face across has a higher index and the angle between the two face normals
 // (acos of the normalised dot product, Watcom acos 0x54ebc) exceeds 0.5 rad.
-function prepare(m){
+export function prepare(m){
   if(m.name==='Tube15'){ m.f0=m.f.slice(); for(let j=0;j<m.f.length;j+=3){ const a=m.f[j+1]; m.f[j+1]=m.f[j+2]; m.f[j+2]=a; } }   // face normals (light) keep the original winding
   const V=m.local, N=normals(V,m.f), nf=m.f.length/3, pk=a=>V[3*a]+','+V[3*a+1]+','+V[3*a+2], E=new Map();
   for(let j=0;j<nf;j++) for(let e=0;e<3;e++){ const a=pk(m.f[3*j+e]), b=pk(m.f[3*j+(e+1)%3]), k=a<b?a+'|'+b:b+'|'+a; if(!E.has(k)) E.set(k,[]); E.get(k).push(j); }
