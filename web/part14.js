@@ -76,7 +76,7 @@ export class Part14{
   logo(k,surf){ let a=(this.T(k)+-50)*0.012; a=0>=a?0:(1<=a?1:a); const L=this.logo_; sprite(surf,L,Math.trunc((W-L.w)/2),Math.trunc((H-L.h)/2),f(a),this.T_); }
   // fade (0x250e8..0x2544f) while the rate > 0: F = clamp(1 - (t - start)*rate, 0, 1), g = f(F*2); for i < 512
   // v = trunc((((((g - 0.5) + 0.1 sin(i*0.125 + T*0.1021)) + 0.1 cos(i*0.071 + T*0.0921)) + 0.1 cos(i*0.363 - T*0.1221)) + 0.1 sin(i*0.33 + T*0.1421))
-  // + 0.1 sin(i*0.705 - T*0.0521))*255) clamped to 0..255, entry = v << 24 (alpha only); a 512x256 view of that row (pitch 0) blitted by 0x30bb0
+  // + 0.1 sin(i*0.705 - T*0.0521))*255) clamped to 0..255, entry = v << 24 (alpha only); a 512x256 view of that row (pitch 0) blitted by 0x30bb0 (row fn [0x1078d4] = 0x82e05: dst*alpha >> 8 + src, src = 0)
   fade(k,surf){ const [T0,rate]=this.fadeState(k); if(!(rate>0)) return; const t=k*0.04, T=this.T(k);
     let F=1-(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const g=f(F*2)+-0.5, A=T*0.1021, B=T*0.0921, C=T*0.1221, D=T*0.1421, E=T*0.0521, row=new Uint32Array(512);
     for(let i=0;i<512;i++){ const s1=xsin(i*0.125+A)*0.1, c2=xcos(i*0.071+B)*0.1, c3=xcos(i*0.363-C)*0.1, s4=xsin(i*0.33+D)*0.1, s5=xsin(i*0.705-E)*0.1;

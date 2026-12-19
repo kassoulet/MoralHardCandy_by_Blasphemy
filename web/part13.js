@@ -108,7 +108,7 @@ export class Part13{
   // end flash (0x20aaf..0x20e5a) while the rate +0x18 > 0: F = clamp((t - start)*rate, 0, 1), g = f(F*2); for i = 0..511
   // v = trunc(((((g - 0.5) + 0.1 sin(i*0.075 + dT*8.521)) + 0.1 cos(i*0.213 - dT*9.331)) + 0.1 cos(i*2.178 - dT*24.5421) + 0.1 sin(i*2.805 + dT*28.5621)
   // + 0.1 sin(i*4.23 - dT*10.4721))*255) clamped to 0..255, entry = (v, trunc(v*0.9), trunc(v*0.6)) as R, G, B; a 512x256 view of that one row
-  // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: saturated add
+  // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: row fn [0x1078dc] = 0x8306f, saturated add
   flash(k,surf){ const t=k*0.04; let st=FLASH[0]; for(const e of FLASH) if(k>=e[0]) st=e; const [,T0,rate]=st; if(!(rate>0)) return;
     let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-T_START, g=f(F*2)+-0.5;
     const A=dT*8.521, B=dT*9.331, C=dT*24.5421, D=dT*28.5621, E=dT*10.4721, row=new Uint32Array(512);
