@@ -61,7 +61,7 @@ export function lightVolumes(surf,W,H,front,back,pal,G,buf=new Int16Array(W*H)){
 }
 // 0x43880: gradient of count entries from colour B to colour A (float r, g, b), from index start: d = f((A - B) * (1/count)) per channel,
 // c = f(B + 0.5), entry = trunc(c) per channel (0x4414c rounds toward zero), c = f(c + d)
-function gradient(pal,B,A,start,count){
+export function gradient(pal,B,A,start,count){
   const d=[0,1,2].map(i=>f((A[i]-B[i])*(1/count))), c=B.map(v=>f(v+0.5));
   for(let i=0;i<count;i++){ pal[start+i]=((Math.trunc(c[0])&255)<<16|(Math.trunc(c[1])&255)<<8|(Math.trunc(c[2])&255))>>>0; for(let j=0;j<3;j++) c[j]=f(c[j]+d[j]); }
 }

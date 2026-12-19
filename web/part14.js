@@ -8,6 +8,7 @@ import {flatPoly,halfAddSpan} from './raster.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {PROJ} from './part12.js';
+import {gradient} from './part10.js';
 const f=Math.fround, W=512, H=256;
 export const START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
 const ROW_2E00=234.74;   // music time of order 0x2e row 0 (re/golden/rows.json)
@@ -46,13 +47,18 @@ export function deform(rest,nrm,B,out){
       x=f(x+f(s*vx)); y=f(y+f(s*vy)); z=f(z+f(s*vz)); }
     out[3*j]=x; out[3*j+1]=y; out[3*j+2]=z; }
   return out; }
+// face colour table, built by the init (0x24143..0x24272) with four gradients 0x43880 (part10.js's, here exported): all black, then
+// (255, 80, 10) -> black over 0..127, black -> (255, 90, 10) over 128..227, (255, 90, 0) -> (255, 130, 20) over 228..255; 0x3f110 makes the material from it
+// (equal to the table the items use: 256/256 entries, hook hk_it14.mjs)
+const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[255,80,10],[0,0,0],0,128); gradient(p,[0,0,0],[255,90,10],128,100);
+  gradient(p,[255,90,0],[255,130,20],228,28); return p; })();
 export class Part14{
   // d, fx: re/p14_export.py (images read from the original's memory at frame 5625; T = the 256x256 opacity table of row fn 0x82f07)
   constructor(d,fx){ if(!d) return;
     let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
     const [bw,bh]=d.bg; this.bg={w:bw,h:bh,pitch:bw,d:u32(bw*bh)};
     const spr=([w,h])=>{ const q={w,h,d:u32(w*h)}; q.m=cut(w*h); return q; }; this.chk=spr(d.chk); this.logo_=spr(d.logo); this.T_=cut(65536);
-    const nv=d.nv; const M=d.mesh; this.faces=new Uint16Array(b64(M.f)); this.node=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)); this.table=Uint32Array.from(d.table);
+    const nv=d.nv; const M=d.mesh; this.faces=new Uint16Array(b64(M.f)); this.node=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)); this.table=TABLE;
     this._rest3=new Float32Array(3*nv); this.rest=new Float32Array(cut(20*nv).buffer); this.nrm=new Float32Array(cut(12*nv).buffer);
     for(let j=0;j<nv;j++) for(let c=0;c<3;c++) this._rest3[3*j+c]=this.rest[5*j+c];
     const R=Float32Array.from(this.node); R[12]=R[13]=R[14]=0; this.restN=xform(normals(this._rest3,this.faces),normCols(R)); }
