@@ -9,7 +9,8 @@ import {normals,lightIdx} from './part3.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
-export const START=184.94, FIRST_FRAME=4625, LAST_FRAME=4784;
+// loop-free schedule by default (re/golden/rows.json); new Part11(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=184.94, FIRST_FRAME=4625, LAST_FRAME=4784;
 // projection of the 3D pass: diag(2/a, 2/b) with (a, b) = (3.3333333, 1.6666666), the floats the init passes to 0x36160
 export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(2/f(3.3333333));m[5]=f(2/f(1.6666666));m[10]=m[15]=1;return m;})();
 const DEPTHK=f(4096/20000);   // far distance 20000 (init: 0x36190 with 20000.0)
@@ -20,8 +21,17 @@ function normCols(M){const S=mid(); for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M
 // values the event handler 0x27740 leaves in the part object, observed by a hook on 0x26ec0 over 4625-4784 (the handler is not transcribed):
 // [first frame, value]: +0x14 flash start (float32 of the row time; +0x10 = 1.0 on every frame), +0x1c sortcirk start (+0x18 = 0 before frame 4646, 1.0 from it);
 // the double +0x50 (bluedot grid rate) stays 0, so the grid branch is never taken
-const F14=[[4625,184.94],[4664,186.54],[4704,188.14],[4744,189.74]].map(([k,v])=>[k,f(v)]);
-const F1C=[[4646,185.84],[4686,187.44],[4726,189.04],[4766,190.64]].map(([k,v])=>[k,f(v)]);
+let F14=[[4625,184.94],[4664,186.54],[4704,188.14],[4744,189.74]].map(([k,v])=>[k,f(v)]);
+let F1C=[[4646,185.84],[4686,187.44],[4726,189.04],[4766,190.64]].map(([k,v])=>[k,f(v)]);
+// Session 30, the handler 0x27740 read: positions 0x2400/0x2410/0x2420/0x2430 set +0x10 = 1.0, +0x14 = f(time); 0x2409/0x2419/0x2429/0x2439 set
+// +0x18 = 1.0, +0x1c = f(time); on 0x2400, when its counter +0x58 (double, += 1 each time) is 2.0, +0x50 = 70.0 and +0x48 = time: the bluedot grid
+// branch then runs. That happens on the loop schedule (0x2400 is replayed) and is NOT ported: GRID = the time it starts, frames from it are not exact.
+const firstFrame=t=>{ let k=Math.ceil(t/0.04); while(k>0&&(k-1)*0.04>=t) k--; while(k*0.04<t) k++; return k; };
+export let GRID=Infinity;
+function fromRows(rows){ const a=[],b=[]; let n=0;
+  for(const [pos,time] of rows){ if((pos&0xff0f)===0x2400&&(pos&0xf0)<=0x30) a.push([firstFrame(time),f(time)]); if((pos&0xff0f)===0x2409&&(pos&0xf0)<=0x30) b.push([firstFrame(time),f(time)]);
+    if(pos===0x2400){ if(n===2) GRID=time; n++; } }
+  return [a,b]; }
 const at=(L,k)=>{ let v=null; for(const [k0,x] of L) if(k>=k0) v=x; return v; };
 const W=512, H=256;
 // row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
@@ -36,7 +46,7 @@ function sprite(surf,sp,x,y,o,T){
 const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[255,160,0],64,164); gradient(p,[255,160,0],[255,220,10],228,28); return p; })();
 export class Part11{
   // d = part11.json, fx = inflated part11_fx.bin (images read from the original's memory: re/p11_export.py)
-  constructor(d,fx){
+  constructor(d,fx,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; [F14,F1C]=fromRows(sched.rows); }
     this.cam=d.cam;
     if(fx){ let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
       this.bg=u32(W*H); this.flare={w:41,h:43,pitch:41,d:u32(41*43)}; this.spr={};

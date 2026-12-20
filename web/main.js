@@ -23,7 +23,7 @@ let parts=[]; try{ const j=await (await fetch('assets/parts.json')).json(); part
 // (pattern loops included); parts in RESCHED run on it natively (their start time and handler rows from schedule.js), the others at k - shift.
 import {partSchedule} from './schedule.js';
 let ROWS=[]; try{ ROWS=(await (await fetch('assets/rows.json')).json()).rows; }catch(e){}
-const sch=i=>partSchedule(ROWS,parts,i), RESCHED=new Set([1,2,4,7,8,9,12,13]);
+const sch=i=>partSchedule(ROWS,parts,i), RESCHED=new Set([1,2,4,7,8,9,10,12,13]);
 const FT=0.04, ready=true;   // the original's frame grid: frame k at t = k*0.04 s
 import {renderPart0,loadPart0,W as PW,H as PH} from './part0.js';
 let shown=-1, A0=null, lastT=-1; const buf0=new Uint8ClampedArray(PW*PH*4), id0=new ImageData(buf0,PW,PH);
@@ -78,7 +78,7 @@ function renderPart10(k){ P10.render(k,surf10); for(let i=0;i<surf10.length;i++)
 // Part 11 (frames 4625-4784, 185.0-191.36 s) in JS: part11.js (cigar.3ds faces + AA wire edges, a flare per vertex, flash, sprites), stateless per frame.
 let P11=null; const surf11=new Uint32Array(PW*PH), buf11=new Uint8ClampedArray(PW*PH*4), id11=new ImageData(buf11,PW,PH);
 (async()=>{ try{ const m=await import('./part11.js'); const [d,fx]=await Promise.all([fetch('assets/part11.json').then(r=>r.json()),infl('assets/part11_fx.bin')]);
-  P11=new m.Part11(d,fx); }catch(e){ console.warn('part 11 port unavailable',e); } })();
+  P11=new m.Part11(d,fx,sch(10)); }catch(e){ console.warn('part 11 port unavailable',e); } })();
 function renderPart11(k){ P11.render(k,surf11); for(let i=0;i<surf11.length;i++){ const p=surf11[i]; buf11[4*i]=p>>>16&255; buf11[4*i+1]=p>>>8&255; buf11[4*i+2]=p&255; buf11[4*i+3]=255; } }
 // Part 12 (frames 4785-5304, 191.4-212.16 s) in JS: part12.js (glowsph.3ds sphere + wobbling textured fins, strip, greetings text, sprite), stateless per frame.
 let P12=null; const surf12=new Uint32Array(PW*PH), buf12=new Uint8ClampedArray(PW*PH*4), id12=new ImageData(buf12,PW,PH);

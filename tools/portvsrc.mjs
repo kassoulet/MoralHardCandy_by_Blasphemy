@@ -56,7 +56,7 @@ else if (part === 'part8') {
 else if (part === 'part11') {
   const { Part11 } = await import('../web/part11.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
-  const P = new Part11(JSON.parse(fs.readFileSync('web/assets/part11.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part11_fx.bin'))));
+  const P = new Part11(JSON.parse(fs.readFileSync('web/assets/part11.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part11_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part12') {
