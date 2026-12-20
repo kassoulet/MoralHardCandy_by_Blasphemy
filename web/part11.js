@@ -25,7 +25,7 @@ let F14=[[4625,184.94],[4664,186.54],[4704,188.14],[4744,189.74]].map(([k,v])=>[
 let F1C=[[4646,185.84],[4686,187.44],[4726,189.04],[4766,190.64]].map(([k,v])=>[k,f(v)]);
 // Session 30, the handler 0x27740 read: positions 0x2400/0x2410/0x2420/0x2430 set +0x10 = 1.0, +0x14 = f(time); 0x2409/0x2419/0x2429/0x2439 set
 // +0x18 = 1.0, +0x1c = f(time); on 0x2400, when its counter +0x58 (double, += 1 each time) is 2.0, +0x50 = 70.0 and +0x48 = time: the bluedot grid
-// branch then runs. That happens on the loop schedule (0x2400 is replayed) and is NOT ported: GRID = the time it starts, frames from it are not exact.
+// branch then runs (sprites(), GRID = that time). That happens only on the loop schedule (0x2400 is replayed).
 const firstFrame=t=>{ let k=Math.ceil(t/0.04); while(k>0&&(k-1)*0.04>=t) k--; while(k*0.04<t) k++; return k; };
 export let GRID=Infinity;
 function fromRows(rows){ const a=[],b=[]; let n=0;
@@ -46,7 +46,8 @@ function sprite(surf,sp,x,y,o,T){
 const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[255,160,0],64,164); gradient(p,[255,160,0],[255,220,10],228,28); return p; })();
 export class Part11{
   // d = part11.json, fx = inflated part11_fx.bin (images read from the original's memory: re/p11_export.py)
-  constructor(d,fx,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; [F14,F1C]=fromRows(sched.rows); }
+  // blue = assets/part11_bluedot.json (re/p11_bluedot.py), the grid sprite [obj+0x2c]; only drawn once the grid is on (loop schedule)
+  constructor(d,fx,sched,blue){ if(blue) this.blue={w:blue.w,h:blue.h,d:new Uint32Array(b64(blue.d)),m:new Uint8Array(b64(blue.m))}; if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; [F14,F1C]=fromRows(sched.rows); }
     this.cam=d.cam;
     if(fx){ let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
       this.bg=u32(W*H); this.flare={w:41,h:43,pitch:41,d:u32(41*43)}; this.spr={};
@@ -86,6 +87,9 @@ export class Part11{
     const sk=this.spr.s24, w=sk.w; let x=Math.trunc(dT*127)%w; while(w+x>0) x-=w;
     for(;x<W;x+=w) sprite(surf,sk,x,-28,o,T);
     let u=(dT+-5)*30; if(!(0<=u)) u=0; u+=40; sprite(surf,this.spr.s28,Math.trunc(u>=340?340:u),100,1,T);
+    // bluedot grid (0x275f8), once the handler has set +0x50 = 70 and +0x48 = GRID: y0 = chop(200 - (t - GRID)*70), cell (j, m) for j < 29, m < 5
+    // at (x, y) = (60 + 29m, y0 + 29j) when j + m is even, opacity 1 (0x31030: ebx = x, ecx = y)
+    if(t>=GRID&&this.blue){ const y0=Math.trunc(200-(t-GRID)*70); for(let j=0;j<29;j++) for(let m=0;m<5;m++) if(!((j+m)&1)) sprite(surf,this.blue,60+29*m,y0+29*j,1,T); }
     const c=at(F1C,k); if(c!==null){ const v=f(1-(t-c)*1); if(0<v) sprite(surf,this.spr.s30,0,0,f(v*0.7),T); } }
   // one frame k into surf (Uint32Array 512x256): background copy (0x43480), faces in face order (0x3fd20: additive flat fill 0x3fd50 + AA wire edges
   // with ramp 0.1), flares (0x26940 -> 0x2fdb0, nearest texel, saturated add), flash, sprites, 1-pixel black border

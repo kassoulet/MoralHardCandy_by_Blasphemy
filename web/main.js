@@ -77,8 +77,8 @@ let P10=null; const surf10=new Uint32Array(PW*PH), buf10=new Uint8ClampedArray(P
 function renderPart10(k){ P10.render(k,surf10); for(let i=0;i<surf10.length;i++){ const p=surf10[i]; buf10[4*i]=p>>>16&255; buf10[4*i+1]=p>>>8&255; buf10[4*i+2]=p&255; buf10[4*i+3]=255; } }
 // Part 11 (frames 4625-4784, 185.0-191.36 s) in JS: part11.js (cigar.3ds faces + AA wire edges, a flare per vertex, flash, sprites), stateless per frame.
 let P11=null; const surf11=new Uint32Array(PW*PH), buf11=new Uint8ClampedArray(PW*PH*4), id11=new ImageData(buf11,PW,PH);
-(async()=>{ try{ const m=await import('./part11.js'); const [d,fx]=await Promise.all([fetch('assets/part11.json').then(r=>r.json()),infl('assets/part11_fx.bin')]);
-  P11=new m.Part11(d,fx,sch(10)); }catch(e){ console.warn('part 11 port unavailable',e); } })();
+(async()=>{ try{ const m=await import('./part11.js'); const [d,fx,blue]=await Promise.all([fetch('assets/part11.json').then(r=>r.json()),infl('assets/part11_fx.bin'),fetch('assets/part11_bluedot.json').then(r=>r.json())]);
+  P11=new m.Part11(d,fx,sch(10),blue); }catch(e){ console.warn('part 11 port unavailable',e); } })();
 function renderPart11(k){ P11.render(k,surf11); for(let i=0;i<surf11.length;i++){ const p=surf11[i]; buf11[4*i]=p>>>16&255; buf11[4*i+1]=p>>>8&255; buf11[4*i+2]=p&255; buf11[4*i+3]=255; } }
 // Part 12 (frames 4785-5304, 191.4-212.16 s) in JS: part12.js (glowsph.3ds sphere + wobbling textured fins, strip, greetings text, sprite), stateless per frame.
 let P12=null; const surf12=new Uint32Array(PW*PH), buf12=new Uint8ClampedArray(PW*PH*4), id12=new ImageData(buf12,PW,PH);
