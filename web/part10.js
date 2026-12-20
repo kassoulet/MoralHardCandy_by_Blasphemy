@@ -25,6 +25,8 @@ const FX_ROWS=new Set([0x2110,0x2210,0x2300,0x2310,0x2320,0x2330]);
 // handler 0x284b0 (read in Session 30): 0x2110 sets the scroll flag +0x20 and its time +0x24 only if the flag is clear; 0x2210 clears it
 // cirkel overlay state (handler 0x284b0): +0x50 = (+0x50 + 1) % 4 on every row % 4 == 0; on the second 0x2210: +0x54 = 0.4, +0x50 = 0, +0x5c = time
 function cirkelState(t){ let c=0, n=0, rate=0, t0=0; for(const [pos,time] of ROWS10){ if(time>t) break; if(((pos&0xff)&3)===0) c=(c+1)&3; if(pos===0x2210){ if(n===1){ rate=0.4; c=0; t0=time; } n++; } } return {c,rate,t0}; }
+// third 0x2300 (handler: +0x78 counter): +0x84 = 0.048, +0x7c = time
+function spriteState(t){ let n=0, rate=0, t0=0; for(const [pos,time] of ROWS10){ if(time>t) break; if(pos===0x2300){ if(n===2){ rate=0.048; t0=time; } n++; } } return {rate,t0}; }
 function handler(t){ let scroll=null, fx=null; for(const [pos,time] of ROWS10){ if(time>t) break; if(pos===0x2110&&scroll===null) scroll=time; if(pos===0x2210) scroll=null; if(FX_ROWS.has(pos)) fx=time; } return {scroll,fx}; }
 const DEPTHK=f(4096/7000), TWO=/^(yver|yverarm0[1-5]|Loft05)$/;
 function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
@@ -72,7 +74,9 @@ export const VOLPAL=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[255
 export class Part10{
   // tex = {list: part10_tex.json, bin: Uint32Array of part10_tex.bin}: the materials' textures, read from the original's memory (tools/hk_p10tex.mjs)
   // cirkel = inflated assets/part10_cirkel.bin (re/p10_cirkel.py): the four overlay sprites [obj+0x38..0x44] and the opacity table T
-  constructor(d,fx,tex,sched,cirkel){
+  // spr = assets/part10_sprites.json (re/p10_sprites.py): [obj+0x70] sugarlov, [obj+0x74] belien
+  constructor(d,fx,tex,sched,cirkel,spr){
+    if(spr){ const S=o=>({w:o.w,h:o.h,d:new Uint32Array(b64(o.d)),m:new Uint8Array(b64(o.m))}); this.s70=S(spr.s70); this.s74=S(spr.s74); }
     if(cirkel){ let o=0; const cut=n=>cirkel.slice(o,o+=n); this.cirk=[0,1,2,3].map(()=>({w:512,h:256,d:new Uint32Array(cut(4*512*256).buffer),m:cut(512*256)})); this.T=cut(65536); }
     if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS10=sched.rows; }
     this.cam=d.cam;
@@ -104,6 +108,11 @@ export class Part10{
   // render branch 0x2823a, after the flash: v = min((t - t0)*rate, 1), o = f(v); if o > 0, cirkel i at (0, 0) with opacity f(o*(i == counter ? 1 : 0.2)) (0x31030)
   cirkels(k,surf){ if(!this.cirk) return; const t=k*0.04, C=cirkelState(t); let v=(t-C.t0)*C.rate; if(!(1>v)) v=1; const o=f(v); if(!(o>0)) return;
     for(let i=0;i<4;i++) sprite(surf,this.cirk[i],0,0,f(o*(i===C.c?1.0:0.2)),this.T); }
+  // render branch 0x282c7: o = f(clamp((t - t0)*rate, 0, 1)); if o != 0: [+0x70] centred at (256 - w/2, 128 - h/2) with opacity o, then [+0x74] at
+  // (40, chop(350 - (t - t0)*50)) while that is >= 100, else at y = 100, opacity 1
+  latesprites(k,surf){ if(!this.s70||!this.T) return; const t=k*0.04, S=spriteState(t); let w=(t-S.t0)*S.rate; w=0>=w?0:(1<=w?1:w); const o=f(w); if(o===0) return;
+    const a=this.s70; sprite(surf,a,256-Math.trunc(a.w/2),128-Math.trunc(a.h/2),o,this.T);
+    const y=350-(t-S.t0)*50; sprite(surf,this.s74,40,100<=y?Math.trunc(y):100,1,this.T); }
   // the face items of the two 0x36250 passes into the 0x3c0a0 context: pass 0 = every mesh but Loft05 (items drawn by 0x3c2d0), pass 1 = Loft05 alone
   // (items drawn by 0x3d790). te2rb face code (cull/clip/project, u/z v/z 1/z with v' = 1 - v), depth bucket scale 4096/7000 (0x36190(7000)); back faces
   // are kept, flagged (item +0x30), on the meshes the init passes to 0x322f0(1) (yver, yverarm01..05, Loft05) and dropped elsewhere; items are drawn
@@ -119,7 +128,7 @@ export class Part10{
     const T=this.tex, A=r=>r.map(s=>[s.x0,s.x1,s.uz,s.vz,s.duz,s.dvz,s.iz,s.diz,s.mat,T[s.mat]?.w,T[s.mat]?.mask]), B=r=>r.map(s=>[s.x0,s.x1,s.iz,s.diz]);
     drawSpans(surf,512,256,rows[0].map(r=>r.filter(s=>T[s.mat])).map(A),T,0x071020);   // on the loop schedule the part runs past 4624 and meets materials whose texture was never read (tools/hk_p10tex.mjs saw 4145-4623): those spans are dropped (not exact, README)
     lightVolumes(surf,512,256,rows[1].map(B),rows[2].map(B),VOLPAL,f(f(0.01)*(4*65536)));
-    this.sprites(k,surf); this.effect(k,surf); this.cirkels(k,surf);
+    this.sprites(k,surf); this.effect(k,surf); this.cirkels(k,surf); this.latesprites(k,surf);
     const W=512,H=256; for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // border cleared by the main loop (as parts 8, 9)
   }
   items(k){ const Ms=this.matrices(k), out=[[],[]];

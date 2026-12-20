@@ -71,9 +71,9 @@ let P9=null; const surf9=new Uint32Array(PW*PH), buf9=new Uint8ClampedArray(PW*P
 function renderPart9(k){ P9.render(k,surf9); for(let i=0;i<surf9.length;i++){ const p=surf9[i]; buf9[4*i]=p>>>16&255; buf9[4*i+1]=p>>>8&255; buf9[4*i+2]=p&255; buf9[4*i+3]=255; } }
 // Part 10 (frames 4145-4624, 165.8-184.96 s) in JS: part10.js (volum.3ds tunnel through an S-buffer, sbuffer.js; light volumes; scroll sprite and flash), stateless per frame.
 let P10=null; const surf10=new Uint32Array(PW*PH), buf10=new Uint8ClampedArray(PW*PH*4), id10=new ImageData(buf10,PW,PH);
-(async()=>{ try{ const m=await import('./part10.js'); const [d,fx,tl,tb,ck]=await Promise.all([fetch('assets/part10.json').then(r=>r.json()),infl('assets/part10_fx.bin'),fetch('assets/part10_tex.json').then(r=>r.json()),infl('assets/part10_tex.bin'),infl('assets/part10_cirkel.bin')]);
+(async()=>{ try{ const m=await import('./part10.js'); const [d,fx,tl,tb,ck,sp]=await Promise.all([fetch('assets/part10.json').then(r=>r.json()),infl('assets/part10_fx.bin'),fetch('assets/part10_tex.json').then(r=>r.json()),infl('assets/part10_tex.bin'),infl('assets/part10_cirkel.bin'),fetch('assets/part10_sprites.json').then(r=>r.json())]);
   const tb4=new Uint32Array(tb.byteOffset%4?tb.slice().buffer:tb.buffer,tb.byteOffset%4?0:tb.byteOffset,tb.length>>2);
-  P10=new m.Part10(d,fx,{list:tl,bin:tb4},sch(9),ck); }catch(e){ console.warn('part 10 port unavailable',e); } })();
+  P10=new m.Part10(d,fx,{list:tl,bin:tb4},sch(9),ck,sp); }catch(e){ console.warn('part 10 port unavailable',e); } })();
 function renderPart10(k){ P10.render(k,surf10); for(let i=0;i<surf10.length;i++){ const p=surf10[i]; buf10[4*i]=p>>>16&255; buf10[4*i+1]=p>>>8&255; buf10[4*i+2]=p&255; buf10[4*i+3]=255; } }
 // Part 11 (frames 4625-4784, 185.0-191.36 s) in JS: part11.js (cigar.3ds faces + AA wire edges, a flare per vertex, flash, sprites), stateless per frame.
 let P11=null; const surf11=new Uint32Array(PW*PH), buf11=new Uint8ClampedArray(PW*PH*4), id11=new ImageData(buf11,PW,PH);
