@@ -82,7 +82,7 @@ else if (part === 'part10') {
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
   const bin = new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part10_tex.bin')));
   const P = new Part10(JSON.parse(fs.readFileSync('web/assets/part10.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part10_fx.bin'))),
-    { list: JSON.parse(fs.readFileSync('web/assets/part10_tex.json')), bin: new Uint32Array(bin.buffer, bin.byteOffset, bin.length >> 2) }, sched);
+    { list: JSON.parse(fs.readFileSync('web/assets/part10_tex.json')), bin: new Uint32Array(bin.buffer, bin.byteOffset, bin.length >> 2) }, sched, new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part10_cirkel.bin'))));
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part9') {

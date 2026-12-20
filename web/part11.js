@@ -35,7 +35,7 @@ function fromRows(rows){ const a=[],b=[]; let n=0;
 const at=(L,k)=>{ let v=null; for(const [k0,x] of L) if(k>=k0) v=x; return v; };
 const W=512, H=256;
 // row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
-function sprite(surf,sp,x,y,o,T){
+export function sprite(surf,sp,x,y,o,T){
   const op=Math.trunc(f(o*256)), A=o>=1||op>=255;
   for(let yy=Math.max(0,y);yy<Math.min(H,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(W,x+sp.w);xx++){
     const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx, d=surf[i], w=A?sa:T[op*256+sa]; let r=0;
