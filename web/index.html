@@ -22,7 +22,7 @@ a{color:var(--ac)}p{max-width:760px;margin:8px 12px;font-size:13px}
 <div id="stage"><canvas id="c" width="512" height="384"></canvas><div id="msg">Click Play to start the music</div></div>
 <div id="bar">
  <button id="pp">Play</button>
- <span class="grow"><button id="b5">-5s</button><input id="seek" type="range" min="0" max="2597" value="0" aria-label="Seek"><button id="f5">+5s</button><span id="tm">0:00 / 0:00</span></span>
+ <span class="grow"><button id="b5">-5s</button><input id="seek" type="range" min="0" max="3242" value="0" aria-label="Seek"><button id="f5">+5s</button><span id="tm">0:00 / 0:00</span></span>
  <button id="fs">Fullscreen</button>
 </div>
 <p><b>Status: readable port, cut over.</b> Every picture is computed live by a readable JavaScript port of each of the 14 parts (one module per part: <code>part0.js</code> ... <code>part14.js</code>, plus the shared rasterizers), bit-exact against the original on its 25 fps frame grid (frame k at t = k*0.04 s, compared with an offline whole-program recompile that is itself bit-exact against the original run under emulation), letterboxed in 4:3. Some tables and images are read from the original's memory instead of being derived: the README lists them. Seeking needs no checkpoints: a frame is a function of time, except that part 2 draws one warm-up frame after a seek and a few parts replay a small state (events, snowflakes) from the part start. The music is the original XM through libopenmpt, not the demo's MIDAS player. See the README and the <a href="writeups/WRITEUP-effects.html">write-ups</a>.</p>

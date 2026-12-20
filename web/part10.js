@@ -104,7 +104,7 @@ export class Part10{
     for(const it of p0) insertPolygon(rows[0],V(it),it.back,this.matOf[it.mi]);
     for(const it of p1) insertVolumePolygon(rows[0],rows[1],rows[2],V(it),it.back,this.matOf[it.mi]);
     const T=this.tex, A=r=>r.map(s=>[s.x0,s.x1,s.uz,s.vz,s.duz,s.dvz,s.iz,s.diz,s.mat,T[s.mat]?.w,T[s.mat]?.mask]), B=r=>r.map(s=>[s.x0,s.x1,s.iz,s.diz]);
-    drawSpans(surf,512,256,rows[0].map(A),T,0x071020);
+    drawSpans(surf,512,256,rows[0].map(r=>r.filter(s=>T[s.mat])).map(A),T,0x071020);   // on the loop schedule the part runs past 4624 and meets materials whose texture was never read (tools/hk_p10tex.mjs saw 4145-4623): those spans are dropped (not exact, README)
     lightVolumes(surf,512,256,rows[1].map(B),rows[2].map(B),VOLPAL,f(f(0.01)*(4*65536)));
     this.sprites(k,surf); this.effect(k,surf);
     const W=512,H=256; for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // border cleared by the main loop (as parts 8, 9)

@@ -93,6 +93,7 @@ for (let k = K0; k <= K1; k++) {
   const t = k * 0.04;
   if (process.env.COLD) { surf.fill(0); for (let j = +process.env.COLD; j > 0; j--) render((k - j) * 0.04); }
   const t0 = performance.now(); render(t); ms += performance.now() - t0;
+  if (process.env.DUMP) fs.writeFileSync(`${process.env.DUMP}/port${k}.bgrx`, new Uint8Array(surf.buffer));   // DUMP=DIR: also write the port's frame (raw 512x256 BGRX)
   const g = rc(k); let n = 0; for (let i = 0; i < g.length; i++) if (((g[i] ^ surf[i]) & 0xffffff) !== 0) n++;
   if (n) bad.push(`${k}:${n}`); else exact++;
 }

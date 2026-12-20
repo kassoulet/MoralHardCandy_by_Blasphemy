@@ -1,8 +1,8 @@
 // main.js - player: music (libopenmpt via chiptune3), pause/seek on the music clock. Pictures computed live, never stored:
-// the readable JS port of all 14 parts (frames 0-6368, bit-exact vs the original on the 25 fps grid; README: what is exact and what is not).
+// the readable JS port of all 14 parts on the loop schedule (assets/parts.json; README: what is exact and what is not, 5,149/7,981 frames on it).
 const $=id=>document.getElementById(id), cvs=$('c'), ctx=cvs.getContext('2d'), sk=$('seek');
 const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
-let frames=[], imgs=[], dur=259.74, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
+let frames=[], imgs=[], dur=324.22, playing=false, tBase=0, wall0=0, cp=null, ac=null, buf=null, started=false, last=-1;
 const now=()=>performance.now()/1000;
 // Clock = the music. The worklet posts libopenmpt's position after each 128-sample block it renders; the sound heard now is
 // that position + the AudioContext time elapsed since, minus that block and the output latency. Until the first position after
@@ -108,21 +108,11 @@ function draw(){
   const t=cur(), k=Math.floor(t/FT+1e-9), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   const show=(id,key)=>{ if(shown!==key){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id,0,64); shown=key; } };
   rcmsg=''; if(!window.portReady&&A0&&T2&&P3&&P4&&P5&&P6&&P7&&P8&&P9&&P10&&P11&&P12&&P13&&P14) window.portReady=true;   // all parts loaded (tools/fftest.mjs waits for it)
-  if(A0&&k<=663){ if(shown!==-1-k){ renderPart0(buf0,k*FT,A0); show(id0,-1-k); } }
-  else if(T2&&k>=664&&k<=1400){ if(shown!==-1-k){ renderTe2rb(k); show(id2,-1-k); } }
-  else if(P3&&k>=1401&&k<=1880){ if(shown!==-1-k){ renderPart3(k); show(id3,-1-k); } }
-  else if(P4&&k>=1881&&k<=2309){ if(shown!==-1-k){ renderPart4(k); show(id4,-1-k); } }
-  else if(P5&&k>=2310&&k<=2824){ if(shown!==-1-k){ renderPart5(k); show(id5,-1-k); } }
-  else if(P6&&k>=2825&&k<=3104){ if(shown!==-1-k){ renderPart6(k); show(id6,-1-k); } }
-  else if(P7&&k>=3105&&k<=3704){ if(shown!==-1-k){ renderPart7(k); show(id7,-1-k); } }
-  else if(P8&&k>=3705&&k<=3864){ if(shown!==-1-k){ renderPart8(k); show(id8,-1-k); } }
-  else if(P9&&k>=3865&&k<=4144){ if(shown!==-1-k){ renderPart9(k); show(id9,-1-k); } }
-  else if(P10&&k>=4145&&k<=4624){ if(shown!==-1-k){ renderPart10(k); show(id10,-1-k); } }   // 4624: still part 10's render in the original (hook)
-  else if(P11&&k>=4625&&k<=4784){ if(shown!==-1-k){ renderPart11(k); show(id11,-1-k); } }
-  else if(P12&&k>=4785&&k<=5304){ if(shown!==-1-k){ renderPart12(k); show(id12,-1-k); } }
-  else if(P13&&k>=5305&&k<=5624){ if(shown!==-1-k){ renderPart13(k); show(id13,-1-k); } }
-  else if(P14&&k>=5625&&k<=6368){ if(shown!==-1-k){ renderPart14(k); show(id14,-1-k); } }
-  else if(P14&&k>6368){ if(shown!==-1-6368){ renderPart14(6368); show(id14,-1-6368); } rcmsg=' - end of the demo (last frame held)'; }   // the original ends at 254.74 s; the XM plays on to 259.74
+  // part table on the loop schedule (parts.json): part p shows frames p.K0..p.K1; its port is written on the loop-free frame numbers, k - p.shift.
+  // After the last part (319.22 s) the demo has exited: its last frame is held while the XM plays on to 324.22 s.
+  const LOADED=[A0,T2,P3,P4,P5,P6,P7,P8,P9,P10,P11,P12,P13,P14], q=parts.find(q=>k>=q.K0&&k<=q.K1), end=parts[parts.length-1];
+  const pp=q||(end&&k>end.K1?end:null), key=q?-1-k:-1-(end?end.K1:0), img=[id0,id2,id3,id4,id5,id6,id7,id8,id9,id10,id11,id12,id13,id14];
+  if(pp&&LOADED[pp.i]){ if(shown!==key){ PARTS[pp.i][2](-1-key-pp.shift); show(img[pp.i],key); } if(!q) rcmsg=' - end of the demo (last frame held)'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - loading...'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
   $('tm').textContent=fmt(t)+' / '+fmt(dur); if(!sk.matches(':active')) sk.value=Math.round(t*10);
