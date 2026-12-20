@@ -21,7 +21,8 @@ export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(2/f(1.8181818));m[5]
 // 0x2320/0x2330, the effect flag +0x2c (time +0x30); 0x2210 clears +0x20
 let ROWS10=[[0x2110,170.54],[0x2210,175.34],[0x2300,178.54],[0x2310,180.14],[0x2320,181.74],[0x2330,183.34]];   // [position, row time] of the rows it acts on
 const FX_ROWS=new Set([0x2110,0x2210,0x2300,0x2310,0x2320,0x2330]);
-function handler(t){ let scroll=null, fx=null; for(const [pos,time] of ROWS10){ if(time>t) break; if(pos===0x2110) scroll=time; if(pos===0x2210) scroll=null; if(FX_ROWS.has(pos)) fx=time; } return {scroll,fx}; }
+// handler 0x284b0 (read in Session 30): 0x2110 sets the scroll flag +0x20 and its time +0x24 only if the flag is clear; 0x2210 clears it
+function handler(t){ let scroll=null, fx=null; for(const [pos,time] of ROWS10){ if(time>t) break; if(pos===0x2110&&scroll===null) scroll=time; if(pos===0x2210) scroll=null; if(FX_ROWS.has(pos)) fx=time; } return {scroll,fx}; }
 const DEPTHK=f(4096/7000), TWO=/^(yver|yverarm0[1-5]|Loft05)$/;
 function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
 // 0x3d520: draws the context's per-row span lists (an S-buffer, filled by the item functions 0x3c2d0/0x3d790) onto the 512x256 surface.
