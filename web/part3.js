@@ -6,7 +6,7 @@ const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 import {sin as xsin,cos as xcos,atan2 as xatan2} from './libm.mjs';
 import {mm} from './te2rb.js';
-export const START=56.0, FIRST_FRAME=1401, LAST_FRAME=1880, FT=0.04;   // part 3 = the original's frames 1401..1880 (t = k*0.04)
+export let START=56.0, FIRST_FRAME=1401, LAST_FRAME=1880, FT=0.04;   // part 3 = the original's frames 1401..1880 (t = k*0.04)
 const PI=Math.PI, PIH=1.5707963267948966;
 // ---- matrices (row vectors; mm = 0x3aa50 as in te2rb.js: one float32 store per element)
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
@@ -100,9 +100,10 @@ const addB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.min(255,(d>>>k&255)+(s>
 const subB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.max(0,(d>>>k&255)-(s>>>k&255))<<k;return r>>>0;};  // 0x830e2 psubusb
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};
 export class Part3{
-  constructor(d,fx){
+  constructor(d,fx,sched){
     this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=new Uint32Array(b64(d.mat));
     this.ev=d.ev; this.fx=fx; this.cs=null;
+    if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.ev=sched.rows; }   // another music schedule (schedule.js, Session 30)
   }
   // state of frame k: replayed from the part's first call (cheap: no geometry); events whose row time <= t apply before the call at t
   state(k){

@@ -13,12 +13,15 @@ import {insertPolygon,insertVolumePolygon} from './sbuffer.js';
 import {gradient} from './raster.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
-export const START=165.74, FIRST_FRAME=4145, LAST_FRAME=4623;   // parts.json: 165.74..184.94 s; a hook saw 0x27cf0 called on every frame 4145-4623
+// loop-free schedule by default (re/golden/rows.json); new Part10(d,fx,tex,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=165.74, FIRST_FRAME=4145, LAST_FRAME=4623;   // parts.json: 165.74..184.94 s; a hook saw 0x27cf0 called on every frame 4145-4623
 // projection of the 3D pass: diag(2/a, 2/b) with (a, b) = (1.8181818, 0.9090909), the two floats the init passes to 0x36160 (scene +0x24/+0x28), read in 0x36250
 export const PROJ=(()=>{const m=new Float32Array(16);m[0]=f(2/f(1.8181818));m[5]=f(2/f(0.9090909));m[10]=m[15]=1;return m;})();
 // event rows (handler 0x284b0, times from the rows the hook saw): 0x2110 sets the scroll sprite flag +0x20 (time +0x24) and, with 0x2210/0x2300/0x2310/
 // 0x2320/0x2330, the effect flag +0x2c (time +0x30); 0x2210 clears +0x20
-const ROW_SCROLL=170.54, ROW_SCROLL_END=175.34, ROWS_FX=[170.54,175.34,178.54,180.14,181.74,183.34];
+let ROWS10=[[0x2110,170.54],[0x2210,175.34],[0x2300,178.54],[0x2310,180.14],[0x2320,181.74],[0x2330,183.34]];   // [position, row time] of the rows it acts on
+const FX_ROWS=new Set([0x2110,0x2210,0x2300,0x2310,0x2320,0x2330]);
+function handler(t){ let scroll=null, fx=null; for(const [pos,time] of ROWS10){ if(time>t) break; if(pos===0x2110) scroll=time; if(pos===0x2210) scroll=null; if(FX_ROWS.has(pos)) fx=time; } return {scroll,fx}; }
 const DEPTHK=f(4096/7000), TWO=/^(yver|yverarm0[1-5]|Loft05)$/;
 function normCols(M){const S=new Float32Array(16);S[15]=1; for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
 // 0x3d520: draws the context's per-row span lists (an S-buffer, filled by the item functions 0x3c2d0/0x3d790) onto the 512x256 surface.
@@ -64,7 +67,7 @@ export function lightVolumes(surf,W,H,front,back,pal,G,buf=new Int16Array(W*H)){
 export const VOLPAL=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[255,156,30],0,128); gradient(p,[255,156,30],[255,240,180],128,128); return p; })();
 export class Part10{
   // tex = {list: part10_tex.json, bin: Uint32Array of part10_tex.bin}: the materials' textures, read from the original's memory (tools/hk_p10tex.mjs)
-  constructor(d,fx,tex){
+  constructor(d,fx,tex,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS10=sched.rows; }
     this.cam=d.cam;
     this.matOf=[]; this.tex=[];
     if(tex) tex.list.forEach((m,i)=>{ this.tex[i]={w:m.w,h:m.h,mask:m.mask,d:tex.bin.subarray(m.off,m.off+m.n)}; for(const mi of m.meshes) this.matOf[mi]=i; });
@@ -83,8 +86,8 @@ export class Part10{
   // the sine-table effect (0x43370 views + 0x2fdb0) while +0x2c and f((t - t_row)*1.2) < 1. The four cirkel sprites (+0x38.., opacity by the counter +0x50)
   // and the sprites +0x70/+0x74 are never drawn in this run (their gates +0x54/+0x84 stay 0 or out of range: no 0x31030 call seen by the hook over 4145-4623).
   overlay(k){ const t=k*0.04, out=[];
-    if(t>=ROW_SCROLL&&t<ROW_SCROLL_END) out.push({spr:'1c',x:Math.trunc((t-ROW_SCROLL)*35+-512),y:0});
-    let tr=null; for(const r of ROWS_FX) if(t>=r) tr=r;
+    const h=handler(t), tr=h.fx;
+    if(h.scroll!==null) out.push({spr:'1c',x:Math.trunc((t-h.scroll)*35+-512),y:0});
     if(tr!==null&&f((t-tr)*1.2)<1) out.push({fx:tr});
     return out; }
   // the sine-table effect of overlay(): the same code as te2rb's flash (te2rbfx.js flash: 256-entry grey table from the 5-term sin/cos sum,

@@ -7,7 +7,9 @@ const f=Math.fround, W=512, H=256, START=26.5;
 // Times are the raw arg doubles captured from the emulator (float32-precision values), re/probe_events.py.
 const dbl=(lo,hi)=>new Float64Array(new Uint32Array([lo,hi]).buffer)[0];
 // [row time (fires when the music position reaches it; 1e-6 slack for the harness' accumulated frame clock), code, flash start = the arg double]
-export const EVENTS=[[30.4,0x500,dbl(0x60000000,0x403e6666)],[35.2,0x600,dbl(0xa0000000,0x40419999)]];
+export let EVENTS=[[30.4,0x500,dbl(0x60000000,0x403e6666)],[35.2,0x600,dbl(0xa0000000,0x40419999)]];
+// another music schedule (schedule.js partSchedule, Session 30): the same two positions at their times there; the arg = the row time through a float32 (as the two above)
+export function useSchedule(sched){ EVENTS=sched.rows.filter(([pos])=>pos===0x500||pos===0x600).map(([pos,time])=>[time,pos,Math.fround(time)]); }
 export function state(t,slack=1e-6){let pal24=0,start=-1;for(const [et,c,a] of EVENTS) if(t>=et-slack){start=a;pal24=c===0x500?1:0;} return {pal24,start};}
 export function parseFx(b){   // b: inflated bytes of te2rb_fx.bin
   let o=0; const cut=n=>b.subarray(o,o+=n);

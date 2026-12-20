@@ -19,8 +19,10 @@ const scale=s=>{const m=mid();m[0]=m[5]=m[10]=f(s);return m;};                  
 const PROJ=(()=>{const m=mid();m[0]=2.171875;m[5]=4.34375;return m;})();
 const DEPTHK=f(4096/20000);   // depth bucket scale of this part's 3D context (the item order equals the original's at frames 3705-3706 with this value only, among those tried)
 function normCols(M){const S=mid(); for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
-const ROW_1D20=151.34, ROW_1D30=152.94;   // music rows (re/golden/rows.json) the event handler 0x21c20 reacts to
-export const START=148.14, FIRST_FRAME=3705, LAST_FRAME=3864;
+let ROWS8=[[0x1d20,151.34],[0x1d30,152.94]];   // music rows (re/golden/rows.json) the event handler 0x21c20 reacts to: 0x1d20 toggles flag +0x44, 0x1d30 clears it
+const walking=(rows,t)=>{ let on=false; for(const [pos,time] of rows){ if(time>t) break; if(pos===0x1d20) on=!on; if(pos===0x1d30) on=false; } return on; };
+// loop-free schedule by default; new Part8(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=148.14, FIRST_FRAME=3705, LAST_FRAME=3864;
 
 // 0x21270: each vertex of the rest shape (x, y, z) is scaled by k = 0.6 + 0.6*max(0, A*B*C*D), with t = float32(dT*1.67) and
 //   A = sin(y*0.4612 - t*0.412), B = sin(x*0.4312 + t*0.521), C = sin(z*0.3612 + t*0.492), D = sin((z+x)*0.2612 - t*0.312)
@@ -40,7 +42,7 @@ export function pulse(rest,t,out=new Float32Array(rest.length)){
 // (0x215ab: x * floats 0x1017b9..0x1017c5), not traced yet: still read from memory.
 const TABLE0=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[8,14,22],128,100); gradient(p,[8,14,22],[8,16,26],228,28); return p; })();
 export class Part8{
-  constructor(d,fx){
+  constructor(d,fx,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS8=sched.rows; }
     this.meshes=d.meshes.slice(0,2).map(M=>{ const local=localVertices(new Float32Array(b64(M.v)),M.m.map(f)), F=new Uint16Array(b64(M.f));
       return {name:M.name,local,f:F,node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f))}; });
     this.tables=d.tables.map(t=>new Uint32Array(b64(t))); this.tables[0]=TABLE0;   // table 0 derived (equal to the dump), table 1 still the dump
@@ -78,7 +80,7 @@ export class Part8{
     const pt=this.spr.s38, h=pt.h; let y=Math.trunc(dT*-45)%h; while(y+h>0) y-=h;
     for(;y<H;y+=h) blit(surf,pt,497,y);
     blit(surf,this.spr.s3c,0,0);
-    const t1=k*0.04; if(t1>=ROW_1D20&&t1<ROW_1D30) blit(surf,this.spr.s40,0,H-this.spr.s40.h);
+    if(walking(ROWS8,k*0.04)) blit(surf,this.spr.s40,0,H-this.spr.s40.h);
     for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // border cleared by the main loop
     return surf; }
 }

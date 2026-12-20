@@ -10,8 +10,9 @@ import {normals,lightIdx} from './part3.js';
 import {PROJ} from './part12.js';
 import {gradient} from './raster.js';
 const f=Math.fround, W=512, H=256;
-export const START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
-const ROW_2E00=234.74;   // music time of order 0x2e row 0 (re/golden/rows.json)
+// loop-free schedule by default (re/golden/rows.json); new Part14(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=224.94, FIRST_FRAME=5625, LAST_FRAME=6368;
+let ROWS14=[[0x2e00,234.74]];   // the handler only acts on position 0x2e00 (music time of order 0x2e row 0, re/golden/rows.json)
 // 0x31030: row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
 export function sprite(surf,sp,x,y,o,T){
   if(!(o>0)) return;   // o <= 0 draws nothing (re/NOTES.md, part 1)
@@ -54,7 +55,7 @@ const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,25
   gradient(p,[255,90,0],[255,130,20],228,28); return p; })();
 export class Part14{
   // d, fx: re/p14_export.py (images read from the original's memory at frame 5625; T = the 256x256 opacity table of row fn 0x82f07)
-  constructor(d,fx){ if(!d) return;
+  constructor(d,fx,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS14=sched.rows; } if(!d) return;
     let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
     const [bw,bh]=d.bg; this.bg={w:bw,h:bh,pitch:bw,d:u32(bw*bh)};
     const spr=([w,h])=>{ const q={w,h,d:u32(w*h)}; q.m=cut(w*h); return q; }; this.chk=spr(d.chk); this.logo_=spr(d.logo); this.T_=cut(65536);
@@ -79,7 +80,7 @@ export class Part14{
     for(const it of this.items(k,V)) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.table[LI[it.j]]),it.back); }
   // fade state (object +0x10 start, +0x18 rate, doubles): the start call 0x24500 clears the rate; the event handler 0x254c0 on music position 0x2e00
   // sets +0x10 = that row's time (234.74 s, re/golden/rows.json) and +0x18 = 1/18 (double 0x3fac71c71c71c71c); events up to t are applied before the render
-  fadeState(k){ return k*0.04>=ROW_2E00?[ROW_2E00,1/18]:[START,0]; }
+  fadeState(k){ let st=[START,0]; for(const [pos,time] of ROWS14){ if(time>k*0.04) break; if(pos===0x2e00) st=[time,1/18]; } return st; }
   // logo (0x25008..0x250e3): blogo1 centred ((512 - w)/2, (256 - h)/2) at opacity f(clamp((T - 50)*0.012, 0, 1)) (0x31030)
   logo(k,surf){ let a=(this.T(k)+-50)*0.012; a=0>=a?0:(1<=a?1:a); const L=this.logo_; sprite(surf,L,Math.trunc((W-L.w)/2),Math.trunc((H-L.h)/2),f(a),this.T_); }
   // fade (0x250e8..0x2544f) while the rate > 0: F = clamp(1 - (t - start)*rate, 0, 1), g = f(F*2); for i < 512

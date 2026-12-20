@@ -9,7 +9,7 @@ import {flatPoly,halfAddSpan} from './raster.js';
 import {sprite} from './te2rbfx.js';
 const f=Math.fround, W=512, H=256;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
-export const START=92.34, FIRST_FRAME=2310, LAST_FRAME=2823;
+export let START=92.34, FIRST_FRAME=2310, LAST_FRAME=2823;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
 const sc=a=>[f(xsin(a)),f(xcos(a))];
 const rx=a=>{const [s,c]=sc(f(a)),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};   // 0x3ab20
@@ -38,8 +38,9 @@ function applyEvent(s,code,time){
 // -> (60, 120, 200) over 228..255; equal to the table read from memory before (256/256 entries, Session 28)
 const MAT=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[12,60,155],128,100); gradient(p,[12,60,155],[60,120,200],228,28); return p; })();
 export class Part5{
-  constructor(d,fx){
-    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=MAT; this.ev=d.ev;   // (part5.json still carries the dumped table, unused: equal to MAT)
+  constructor(d,fx,sched){
+    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=MAT; this.ev=d.ev; if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.ev=sched.rows; }   // another music schedule (schedule.js, Session 30)
+      // (part5.json still carries the dumped table, unused: equal to MAT)
     let o=0; const cut=n=>fx.subarray(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).slice().buffer);
     const r=cut(107*16*4),sd=new Uint32Array(107*16); for(let i=0;i<sd.length;i++) sd[i]=((255-r[4*i+3])<<24|r[4*i]<<16|r[4*i+1]<<8|r[4*i+2])>>>0;

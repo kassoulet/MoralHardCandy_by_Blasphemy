@@ -8,7 +8,8 @@ import {stretchBlit,addSat} from './raster.js';
 import {Part6} from './part6.js';
 import {blit} from './part7.js';
 const f=Math.fround;
-export const START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
+// loop-free schedule by default (re/golden/rows.json); new Part13(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=212.14, FIRST_FRAME=5305, LAST_FRAME=5624;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
 const ry=a=>{const s=f(xsin(f(a))),c=f(xcos(f(a))),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};   // 0x3abc0
 const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};                     // 0x3ad00 / 0x3ad80
@@ -17,9 +18,9 @@ const trans=(x,y,z)=>{const m=mid();m[12]=f(x);m[13]=f(y);m[14]=f(z);return m;};
 //   row byte 0x20: f30 = 0.9, f34 = 4, f2c = f(time); 0x2a10, 0x2b10: f30 = -0.6, f34 = 4, f2c = f(time);
 //   0x2900, 0x2a00: kick (f40, f44, f48) = (0, -40, 0), f3c = 4, f38 = f(time); 0x2b00: kick (0, 40, 0), f3c = 4, f38 = f(time);
 //   0x2b00: flash +0x10 = time - 6, +0x18 = 0.012; 0x2b2f: +0x10 = time - 0.1, +0x18 = 1.5
-const P13_START=212.14000000000001;
+let P13_START=212.14000000000001;
 // the part's music rows the handler acts on ([order<<8|row, time] from re/golden/rows.json, i.e. the XM's timing; the other rows change nothing)
-const ROWS13=[[0x2920,213.74],[0x2a00,215.34],[0x2a10,216.94],[0x2a20,218.54],[0x2b00,220.14],[0x2b10,221.74],[0x2b20,223.34],[0x2b2f,224.84]];
+let ROWS13=[[0x2920,213.74],[0x2a00,215.34],[0x2a10,216.94],[0x2a20,218.54],[0x2b00,220.14],[0x2b10,221.74],[0x2b20,223.34],[0x2b2f,224.84]];
 function handlerState(rows,t){
   const v={f28:1,f2c:f(P13_START),f30:0,f34:0,f38:f(P13_START),f3c:0,kick:[0,0,0],T10:P13_START,R18:0};
   for(const [pos,time] of rows){ if(time>t) break;
@@ -35,10 +36,10 @@ function handlerState(rows,t){
 // row time; the literal 212.14 gives off-by-one y on later frames): sprite = snefnug[rand%4] (heights 48, 78, 64, 100), x = rand%200 + rand%100 - 100,
 // y0 = rand%(h + 256) - h, speed = f(rand%140 + 20). Each frame (0x209c2): y = trunc((t - time)*speed + y0); y > 256 -> respawn at time t
 // (sprite, x as above, y0 = -h - rand%24, speed) and not drawn, else drawn at (x, y) with 0x31030 (opacity 1)
-const SEED=3383441457, T_START=212.14000000000001, SNOW_H=[48,78,64,100];
+const SEED=3383441457, SNOW_H=[48,78,64,100];
 export function snowflakes(k){
   let s=SEED>>>0; const rnd=()=>{s=(Math.imul(s,0x41c64e6d)+0x3039)>>>0;return (s>>>16)&0x7fff;}, fl=[];
-  for(let i=0;i<70;i++){ const sp=rnd()%4, a=rnd()%200, b=rnd()%100, h=SNOW_H[sp], y0=rnd()%(h+256)-h; fl.push({T:T_START,sp,x:b+a-100,y0,v:f(rnd()%140+20)}); }
+  for(let i=0;i<70;i++){ const sp=rnd()%4, a=rnd()%200, b=rnd()%100, h=SNOW_H[sp], y0=rnd()%(h+256)-h; fl.push({T:P13_START,sp,x:b+a-100,y0,v:f(rnd()%140+20)}); }
   let out=[];
   for(let kk=FIRST_FRAME;kk<=k;kk++){ const t=kk*0.04; out=[];
     for(const q of fl){ const y=Math.trunc((t-q.T)*q.v+q.y0);
@@ -50,7 +51,7 @@ const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;
 const C_INT=336000000;   // float at 0x1016dd: flare intensity = C / z^3
 export class Part13{
   // d, fx: re/p13_export.py (tables and images read from the original's memory at frame 5305)
-  constructor(d,fx){ this.rows=ROWS13; if(!d) return;
+  constructor(d,fx,sched){ if(sched){ START=P13_START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS13=sched.rows; } this.rows=ROWS13; if(!d) return;
     const lo=b64(d.lo); this.curveCtx={lo,basis:d.basis,segment:Part6.prototype.segment}; this.W8=lo.slice(0x6a0,0x7a0);
     let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
     const [fw,fh]=d.flare, [ow,oh]=d.orange; this.flare={w:fw,h:fh,pitch:fw,d:u32(fw*fh)}; this.pal=u32(256);
@@ -121,7 +122,7 @@ export class Part13{
   // + 0.1 sin(i*4.23 - dT*10.4721))*255) clamped to 0..255, entry = (v, trunc(v*0.9), trunc(v*0.6)) as R, G, B; a 512x256 view of that one row
   // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: row fn [0x1078dc] = 0x8306f, saturated add
   flash(k,surf){ const t=k*0.04, h=handlerState(this.rows,t), T0=h.T10, rate=h.R18; if(!(rate>0)) return;
-    let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-T_START, g=f(F*2)+-0.5;
+    let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-P13_START, g=f(F*2)+-0.5;
     const A=dT*8.521, B=dT*9.331, C=dT*24.5421, D=dT*28.5621, E=dT*10.4721, row=new Uint32Array(512);
     for(let i=0;i<512;i++){ const s1=xsin(i*0.075+A)*0.1, c2=xcos(i*0.213-B)*0.1, c3=xcos(i*2.178-C)*0.1, s4=xsin(i*2.805+D)*0.1, s5=xsin(i*4.23-E)*0.1;
       let v=Math.trunc(((((g+s1)+c2)+c3)+s4+s5)*255); v=v<=0?0:(v>=255?255:v);

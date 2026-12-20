@@ -5,10 +5,13 @@ import fs from 'fs'; import zlib from 'zlib';
 const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 const rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k).padStart(5, '0')}.bgrx.z`))).buffer);
 const surf = new Uint32Array(512 * 256); let render;
+// SCHED=i: run the part on the schedule of web/assets/parts.json entry i + web/assets/rows.json (the loop schedule; frames K0..K1 of RCDIR = a loop-schedule recompile run)
+const sched = process.env.SCHED ? (await import('../web/schedule.js')).partSchedule(JSON.parse(fs.readFileSync('web/assets/rows.json')).rows, JSON.parse(fs.readFileSync('web/assets/parts.json')).parts, +process.env.SCHED) : undefined;
 if (part === 'te2rb') {
   const { Te2rb } = await import('../web/te2rb.js'), { parseFx, compose, state } = await import('../web/te2rbfx.js');
   const T = new Te2rb(JSON.parse(fs.readFileSync('web/assets/te2rb.json')), fs.readFileSync('web/assets/te2rb_tex.bin'));
   const fx = parseFx(new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/te2rb_fx.bin'))));
+  if (sched) (await import('../web/te2rbfx.js')).useSchedule(sched);
   const slack = +(process.env.SLACK ?? 0);
   surf.set(rc(K0 - 1)); render = t => { T.render(t, surf); compose(surf, t, fx, state(t, slack)); };
 } else if (part === 'part0') {
@@ -19,7 +22,7 @@ if (part === 'te2rb') {
 }
 else if (part === 'part3') {
   const { Part3, parseFx } = await import('../web/part3.js');
-  const P = new Part3(JSON.parse(fs.readFileSync('web/assets/part3.json')), parseFx(new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part3_fx.bin')))));
+  const P = new Part3(JSON.parse(fs.readFileSync('web/assets/part3.json')), parseFx(new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part3_fx.bin')))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part4') {
@@ -29,7 +32,7 @@ else if (part === 'part4') {
 }
 else if (part === 'part5') {
   const { Part5 } = await import('../web/part5.js');
-  const P = new Part5(JSON.parse(fs.readFileSync('web/assets/part5.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part5_fx.bin'))));
+  const P = new Part5(JSON.parse(fs.readFileSync('web/assets/part5.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part5_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part6') {
@@ -47,7 +50,7 @@ else if (part === 'part7') {
 else if (part === 'part8') {
   const { Part8 } = await import('../web/part8.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
-  const P = new Part8(JSON.parse(fs.readFileSync('web/assets/part8.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part8_fx.bin'))));
+  const P = new Part8(JSON.parse(fs.readFileSync('web/assets/part8.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part8_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part11') {
@@ -65,13 +68,13 @@ else if (part === 'part12') {
 else if (part === 'part13') {
   const { Part13 } = await import('../web/part13.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
-  const P = new Part13(JSON.parse(fs.readFileSync('web/assets/part13.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part13_fx.bin'))));
+  const P = new Part13(JSON.parse(fs.readFileSync('web/assets/part13.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part13_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part14') {
   const { Part14 } = await import('../web/part14.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
-  const P = new Part14(JSON.parse(fs.readFileSync('web/assets/part14.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part14_fx.bin'))));
+  const P = new Part14(JSON.parse(fs.readFileSync('web/assets/part14.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part14_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part10') {
@@ -79,13 +82,13 @@ else if (part === 'part10') {
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
   const bin = new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part10_tex.bin')));
   const P = new Part10(JSON.parse(fs.readFileSync('web/assets/part10.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part10_fx.bin'))),
-    { list: JSON.parse(fs.readFileSync('web/assets/part10_tex.json')), bin: new Uint32Array(bin.buffer, bin.byteOffset, bin.length >> 2) });
+    { list: JSON.parse(fs.readFileSync('web/assets/part10_tex.json')), bin: new Uint32Array(bin.buffer, bin.byteOffset, bin.length >> 2) }, sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 else if (part === 'part9') {
   const { Part9 } = await import('../web/part9.js');
   globalThis.atob ??= s => Buffer.from(s, 'base64').toString('latin1');
-  const P = new Part9(JSON.parse(fs.readFileSync('web/assets/part9.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part9_fx.bin'))));
+  const P = new Part9(JSON.parse(fs.readFileSync('web/assets/part9.json')), new Uint8Array(zlib.inflateSync(fs.readFileSync('web/assets/part9_fx.bin'))), sched);
   render = t => P.render(Math.round(t / 0.04), surf);
 }
 let exact = 0, ms = 0; const bad = [];

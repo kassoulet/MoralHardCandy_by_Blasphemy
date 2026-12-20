@@ -8,7 +8,8 @@ import {flatPoly,halfAddSpan,avgSpan} from './raster.js';
 import {nodeMatrix,blit} from './part7.js';
 const f=Math.fround, W=512, H=256;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
-export const START=154.54, FIRST_FRAME=3865, LAST_FRAME=4144;
+// loop-free schedule by default (re/golden/rows.json); new Part9(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
+export let START=154.54, FIRST_FRAME=3865, LAST_FRAME=4144;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;}, sc=a=>[f(xsin(a)),f(xcos(a))];
 const rx=a=>{const [s,c]=sc(f(a)),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};   // 0x3ab20
 const ry=a=>{const [s,c]=sc(f(a)),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m;};   // 0x3abc0
@@ -26,9 +27,13 @@ export function morph(rest,w,tt,out=new Float32Array(rest.length)){
   return out;
 }
 // camera kicks set by the event handler 0x23190 on every 16th row: [event time (row time, float32), decay, kick vector]; offset = 0.5^((t - time)*decay) * kick.
-// The values are the ones the handler leaves in the part object (observed by hook over the whole part; its jump table 0x23158 is not transcribed).
-const SWAP=162.54;
-const KICKS=[[154.54,5,[0,0,40]],[156.14,5,[-50,0,40]],[157.74,8,[0,40,0]],[159.34,8,[0,-40,0]],[160.94,5,[0,40,0]],[162.54,8,[-50,0,80]],[164.14,8,[50,0,60]]];
+// The values are the ones the handler leaves in the part object (observed by hook over the whole part on the loop-free schedule).
+// Session 30: the handler 0x23190 read: on a row byte multiple of 16 it stores f(time) in +0x4c and runs case [+0x60] of its jump table 0x23158
+// (cases 0..10, then nothing), then [+0x60]++. Case n sets decay +0x50 and kick +0x54..; case 5 also swaps the meshes (SWAP). CASES = the 11 cases:
+const CASES=[[5,[0,0,40]],[5,[-50,0,40]],[8,[0,40,0]],[8,[0,-40,0]],[5,[0,40,0]],[8,[-50,0,80]],[8,[50,0,60]],[5,[0,0,-40]],[8,[40,0,60]],[5,[0,0,-40]],[5,[-90,0,80]]];
+function kicksOf(rows){ const out=[]; let n=0; for(const [pos,time] of rows) if((pos&0xff)%16===0){ if(n<=10) out.push([time,...CASES[n]]); n++; } return out; }
+let SWAP=162.54;
+let KICKS=[[154.54,5,[0,0,40]],[156.14,5,[-50,0,40]],[157.74,8,[0,40,0]],[159.34,8,[0,-40,0]],[160.94,5,[0,40,0]],[162.54,8,[-50,0,80]],[164.14,8,[50,0,60]]];
 
 // colour tables built by the init 0x22770 with 0x43880 gradients (part10.js gradient), equal to the tables read from memory before (256/256 entries each, Session 28):
 // GeoSphere0 of spiff1: black, black -> (255, 190, 20) over 128..227, -> (255, 220, 100) over 228..255; inner: all black (its average span only halves the
@@ -37,7 +42,8 @@ const mkTable=g=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,25
 const TABLE_A=mkTable([[[0,0,0],[255,190,20],128,100],[[255,190,20],[255,220,100],228,28]]), TABLE_BLACK=mkTable([]),
   TABLE_B=mkTable([[[0,0,0],[255,160,20],128,100],[[255,160,20],[255,255,255],228,28]]);
 export class Part9{
-  constructor(d,fx){
+  constructor(d,fx,sched){
+    if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; KICKS=kicksOf(sched.rows); SWAP=KICKS[5]?KICKS[5][0]:Infinity; }
     const mesh=M=>{ const local=localVertices(new Float32Array(b64(M.v)),M.m.map(f)), w=new Float32Array(local.length/3);
       for(let i=0;i<w.length;i++){ const x=local[3*i],y=local[3*i+1],z=local[3*i+2]; w[i]=f(1/Math.sqrt((y*y+x*x)+z*z)); }
       return {name:M.name,local,w,f:new Uint16Array(b64(M.f)),node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f))}; };

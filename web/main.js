@@ -19,7 +19,11 @@ function cur(){
 const rearm=()=>{ anc=null; waitSince=now(); wall0=now(); };
 window.clockSource=()=>(anc?'music':wallMode?'wall':'waiting')+(ac?' ctx '+ac.state+' lat '+(lat()*1000).toFixed(1)+' ms, picture '+cur().toFixed(3)+' s, last rendered music pos '+(cp.getCurrentTime()||0).toFixed(3)+' s, order '+cp.order+' row '+cp.row+', libopenmpt duration '+cp.duration:'');   // for tools/fftest.mjs
 let parts=[]; try{ const j=await (await fetch('assets/parts.json')).json(); parts=j.parts; dur=j.length; sk.max=Math.round(dur*10); }catch(e){}
-// parts.json = the original's 14-part table at music times.
+// parts.json = the original's 14-part table at music times (loop schedule). rows.json = every music row as the original's MIDAS plays it
+// (pattern loops included); parts in RESCHED run on it natively (their start time and handler rows from schedule.js), the others at k - shift.
+import {partSchedule} from './schedule.js';
+let ROWS=[]; try{ ROWS=(await (await fetch('assets/rows.json')).json()).rows; }catch(e){}
+const sch=i=>partSchedule(ROWS,parts,i), RESCHED=new Set([1,2,4,7,8,9,12,13]);
 const FT=0.04, ready=true;   // the original's frame grid: frame k at t = k*0.04 s
 import {renderPart0,loadPart0,W as PW,H as PH} from './part0.js';
 let shown=-1, A0=null, lastT=-1; const buf0=new Uint8ClampedArray(PW*PH*4), id0=new ImageData(buf0,PW,PH);
@@ -29,11 +33,11 @@ let T2=null, S2=null, FX2=null, st2=null; const buf2=new Uint8ClampedArray(PW*PH
 const infl=async u=>new Uint8Array(await new Response((await fetch(u)).body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 (async()=>{ try{ const [{Te2rb},fxm]=await Promise.all([import('./te2rb.js'),import('./te2rbfx.js')]);
   const [d,tex,fx]=await Promise.all([fetch('assets/te2rb.json').then(r=>r.json()),fetch('assets/te2rb_tex.bin').then(r=>r.arrayBuffer()),infl('assets/te2rb_fx.bin')]);
-  T2=new Te2rb(d,new Uint8Array(tex)); FX2=fxm.parseFx(fx); S2=fxm; }catch(e){ console.warn('te2rb port unavailable, golden frames used',e); } })();
+  T2=new Te2rb(d,new Uint8Array(tex)); FX2=fxm.parseFx(fx); fxm.useSchedule(sch(1)); S2=fxm; }catch(e){ console.warn('te2rb port unavailable, golden frames used',e); } })();
 // Part 3 (frames 1401-1880, 56.04-75.2 s) in JS: part3.js (object state replayed from the part's first call, mesh deformed + flat faces + overlays), ~15-27 ms/frame.
 let P3=null; const surf3=new Uint32Array(PW*PH), buf3=new Uint8ClampedArray(PW*PH*4), id3=new ImageData(buf3,PW,PH);
 (async()=>{ try{ const m=await import('./part3.js'); const [d,fx]=await Promise.all([fetch('assets/part3.json').then(r=>r.json()),infl('assets/part3_fx.bin')]);
-  P3=new m.Part3(d,m.parseFx(fx)); }catch(e){ console.warn('part 3 port unavailable',e); } })();
+  P3=new m.Part3(d,m.parseFx(fx),sch(2)); }catch(e){ console.warn('part 3 port unavailable',e); } })();
 function renderPart3(k){ P3.render(k,surf3); for(let i=0;i<surf3.length;i++){ const p=surf3[i]; buf3[4*i]=p>>>16&255; buf3[4*i+1]=p>>>8&255; buf3[4*i+2]=p&255; buf3[4*i+3]=255; } }
 // Part 4 (frames 1881-2309, 75.24-92.32 s) in JS: part4.js (two tubes over y-files.png), stateless per frame.
 let P4=null; const surf4=new Uint32Array(PW*PH), buf4=new Uint8ClampedArray(PW*PH*4), id4=new ImageData(buf4,PW,PH);
@@ -43,7 +47,7 @@ function renderPart4(k){ P4.render(k,surf4); for(let i=0;i<surf4.length;i++){ co
 // Part 5 (frames 2310-2824, 92.4-112.96 s) in JS: part5.js (deformed box pipe over havn2.png), stateless per frame (events replayed from the row list).
 let P5=null; const surf5=new Uint32Array(PW*PH), buf5=new Uint8ClampedArray(PW*PH*4), id5=new ImageData(buf5,PW,PH);
 (async()=>{ try{ const m=await import('./part5.js'); const [d,fx]=await Promise.all([fetch('assets/part5.json').then(r=>r.json()),infl('assets/part5_fx.bin')]);
-  P5=new m.Part5(d,fx); }catch(e){ console.warn('part 5 port unavailable',e); } })();
+  P5=new m.Part5(d,fx,sch(4)); }catch(e){ console.warn('part 5 port unavailable',e); } })();
 function renderPart5(k){ P5.render(k,surf5); for(let i=0;i<surf5.length;i++){ const p=surf5[i]; buf5[4*i]=p>>>16&255; buf5[4*i+1]=p>>>8&255; buf5[4*i+2]=p&255; buf5[4*i+3]=255; } }
 // Part 6 (frames 2825-3104, 113.0-124.16 s) in JS: part6.js (flares, curve, tile grid over handfun2.png), stateless per frame (grid replayed from the row list).
 let P6=null; const surf6=new Uint32Array(PW*PH), buf6=new Uint8ClampedArray(PW*PH*4), id6=new ImageData(buf6,PW,PH);
@@ -58,18 +62,18 @@ function renderPart7(k){ P7.render(k,surf7); for(let i=0;i<surf7.length;i++){ co
 // Part 8 (frames 3705-3864, 148.2-154.56 s) in JS: part8.js (two pulsing geospheres of flares.3ds over kage, manboy, patt and caption sprites), stateless per frame.
 let P8=null; const surf8=new Uint32Array(PW*PH), buf8=new Uint8ClampedArray(PW*PH*4), id8=new ImageData(buf8,PW,PH);
 (async()=>{ try{ const m=await import('./part8.js'); const [d,fx]=await Promise.all([fetch('assets/part8.json').then(r=>r.json()),infl('assets/part8_fx.bin')]);
-  P8=new m.Part8(d,fx); }catch(e){ console.warn('part 8 port unavailable',e); } })();
+  P8=new m.Part8(d,fx,sch(7)); }catch(e){ console.warn('part 8 port unavailable',e); } })();
 function renderPart8(k){ P8.render(k,surf8); for(let i=0;i<surf8.length;i++){ const p=surf8[i]; buf8[4*i]=p>>>16&255; buf8[4*i+1]=p>>>8&255; buf8[4*i+2]=p&255; buf8[4*i+3]=255; } }
 // Part 9 (frames 3865-4144, 154.6-165.76 s) in JS: part9.js (spiff1.3ds geosphere morphing to a sphere, kicked camera; 4xbold.3ds from 162.54 s), stateless per frame.
 let P9=null; const surf9=new Uint32Array(PW*PH), buf9=new Uint8ClampedArray(PW*PH*4), id9=new ImageData(buf9,PW,PH);
 (async()=>{ try{ const m=await import('./part9.js'); const [d,fx]=await Promise.all([fetch('assets/part9.json').then(r=>r.json()),infl('assets/part9_fx.bin')]);
-  P9=new m.Part9(d,fx); }catch(e){ console.warn('part 9 port unavailable',e); } })();
+  P9=new m.Part9(d,fx,sch(8)); }catch(e){ console.warn('part 9 port unavailable',e); } })();
 function renderPart9(k){ P9.render(k,surf9); for(let i=0;i<surf9.length;i++){ const p=surf9[i]; buf9[4*i]=p>>>16&255; buf9[4*i+1]=p>>>8&255; buf9[4*i+2]=p&255; buf9[4*i+3]=255; } }
 // Part 10 (frames 4145-4624, 165.8-184.96 s) in JS: part10.js (volum.3ds tunnel through an S-buffer, sbuffer.js; light volumes; scroll sprite and flash), stateless per frame.
 let P10=null; const surf10=new Uint32Array(PW*PH), buf10=new Uint8ClampedArray(PW*PH*4), id10=new ImageData(buf10,PW,PH);
 (async()=>{ try{ const m=await import('./part10.js'); const [d,fx,tl,tb]=await Promise.all([fetch('assets/part10.json').then(r=>r.json()),infl('assets/part10_fx.bin'),fetch('assets/part10_tex.json').then(r=>r.json()),infl('assets/part10_tex.bin')]);
   const tb4=new Uint32Array(tb.byteOffset%4?tb.slice().buffer:tb.buffer,tb.byteOffset%4?0:tb.byteOffset,tb.length>>2);
-  P10=new m.Part10(d,fx,{list:tl,bin:tb4}); }catch(e){ console.warn('part 10 port unavailable',e); } })();
+  P10=new m.Part10(d,fx,{list:tl,bin:tb4},sch(9)); }catch(e){ console.warn('part 10 port unavailable',e); } })();
 function renderPart10(k){ P10.render(k,surf10); for(let i=0;i<surf10.length;i++){ const p=surf10[i]; buf10[4*i]=p>>>16&255; buf10[4*i+1]=p>>>8&255; buf10[4*i+2]=p&255; buf10[4*i+3]=255; } }
 // Part 11 (frames 4625-4784, 185.0-191.36 s) in JS: part11.js (cigar.3ds faces + AA wire edges, a flare per vertex, flash, sprites), stateless per frame.
 let P11=null; const surf11=new Uint32Array(PW*PH), buf11=new Uint8ClampedArray(PW*PH*4), id11=new ImageData(buf11,PW,PH);
@@ -85,11 +89,11 @@ function renderPart12(k){ P12.render(k,surf12); for(let i=0;i<surf12.length;i++)
 // the snowflakes are replayed from the part start each frame (rand), everything else is a function of the frame.
 let P13=null; const surf13=new Uint32Array(PW*PH), buf13=new Uint8ClampedArray(PW*PH*4), id13=new ImageData(buf13,PW,PH);
 (async()=>{ try{ const m=await import('./part13.js'); const [d,fx]=await Promise.all([fetch('assets/part13.json').then(r=>r.json()),infl('assets/part13_fx.bin')]);
-  P13=new m.Part13(d,fx); }catch(e){ console.warn('part 13 port unavailable',e); } })();
+  P13=new m.Part13(d,fx,sch(12)); }catch(e){ console.warn('part 13 port unavailable',e); } })();
 // Part 14 (frames 5625-6368, 225.0-254.72 s) in JS: part14.js (scrollbg, checker columns, bent boxphere.3ds, logo, fade), stateless per frame.
 let P14=null; const surf14=new Uint32Array(PW*PH), buf14=new Uint8ClampedArray(PW*PH*4), id14=new ImageData(buf14,PW,PH);
 (async()=>{ try{ const m=await import('./part14.js'); const [d,fx]=await Promise.all([fetch('assets/part14.json').then(r=>r.json()),infl('assets/part14_fx.bin')]);
-  P14=new m.Part14(d,fx); }catch(e){ console.warn('part 14 port unavailable',e); } })();
+  P14=new m.Part14(d,fx,sch(13)); }catch(e){ console.warn('part 14 port unavailable',e); } })();
 function renderPart14(k){ P14.render(k,surf14); for(let i=0;i<surf14.length;i++){ const p=surf14[i]; buf14[4*i]=p>>>16&255; buf14[4*i+1]=p>>>8&255; buf14[4*i+2]=p&255; buf14[4*i+3]=255; } }
 function renderPart13(k){ P13.render(k,surf13); for(let i=0;i<surf13.length;i++){ const p=surf13[i]; buf13[4*i]=p>>>16&255; buf13[4*i+1]=p>>>8&255; buf13[4*i+2]=p&255; buf13[4*i+3]=255; } }
 let lastK2=-1, rcmsg='';
@@ -112,7 +116,7 @@ function draw(){
   // After the last part (319.22 s) the demo has exited: its last frame is held while the XM plays on to 324.22 s.
   const LOADED=[A0,T2,P3,P4,P5,P6,P7,P8,P9,P10,P11,P12,P13,P14], q=parts.find(q=>k>=q.K0&&k<=q.K1), end=parts[parts.length-1];
   const pp=q||(end&&k>end.K1?end:null), key=q?-1-k:-1-(end?end.K1:0), img=[id0,id2,id3,id4,id5,id6,id7,id8,id9,id10,id11,id12,id13,id14];
-  if(pp&&LOADED[pp.i]){ if(shown!==key){ PARTS[pp.i][2](-1-key-pp.shift); show(img[pp.i],key); } if(!q) rcmsg=' - end of the demo (last frame held)'; }
+  if(pp&&LOADED[pp.i]){ if(shown!==key){ PARTS[pp.i][2](-1-key-(RESCHED.has(pp.i)?0:pp.shift)); show(img[pp.i],key); } if(!q) rcmsg=' - end of the demo (last frame held)'; }
   else if(shown!==-2){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); shown=-2; rcmsg=' - loading...'; }
   $('msg').textContent=(p?'part '+(p.i+1)+'/'+parts.length+'  '+(partfiles[p.i]||[]).join(' '):'')+rcmsg;
   $('tm').textContent=fmt(t)+' / '+fmt(dur); if(!sk.matches(':active')) sk.value=Math.round(t*10);
