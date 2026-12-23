@@ -7,7 +7,7 @@ released by bumping [0x10c7f8]. Output OUT/frames.zl = records u32 len + zlib(51
 env CKOUT=dir:K1,K2,.. (full checkpoints after frame K), CKIN=file (resume after that frame), K1=last frame.  Run with ~/venv/bin/python (unicorn), not -I."""
 import sys,os,pickle,zlib,struct,time,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-os.environ.setdefault('MHC_MEM','/tmp/mhc-agent/boot.raw')   # any image with the GDT at 0x1bf10 (boot.mem inflated); overwritten below
+os.environ.setdefault('MHC_MEM',os.path.expanduser('~/tmp/claude/mhc-agent/boot.raw'))   # any image with the GDT at 0x1bf10 (boot.mem inflated); overwritten below
 import emucore as E
 from unicorn import *
 from unicorn.x86_const import *
@@ -77,7 +77,7 @@ print('start k',S['k'],'FPCW %x FPSW %x FPTAG %x'%(E.mu.reg_read(UC_X86_REG_FPCW
 if os.environ.get('IND'):   # IND=file: collect the targets of indirect calls (block after a block ending in call r/m) for re/rc/entries.txt
     import re as _re
     ends=set()
-    for l in open(os.environ.get('DIS','/tmp/mhc-agent/s/boot.code.dis')):
+    for l in open(os.environ.get('DIS',os.path.expanduser('~/tmp/claude/mhc-agent/s/boot.code.dis'))):
         p_=l.rstrip('\n').split('\t')
         if len(p_)>=3 and _re.match(r'\s*[0-9a-f]+:',p_[0]) and p_[2].startswith('call') and not _re.match(r'call\s+0x[0-9a-f]+$',p_[2].strip()):
             ends.add(int(p_[0].strip().rstrip(':'),16)+len(bytes.fromhex(p_[1].strip().replace(' ',''))))

@@ -1,10 +1,10 @@
 // chk.mjs GOLD [K0] [NF] : run the recompile (from the snapshot, or from checkpoint K0 of $CKDIR) and compare every frame's 512x256 surface with GOLD/frames.zl (re/gold.py).
-// env SNAP (default /tmp/mhc-agent/s/boot), CKDIR, ROWS (rows.json), DIAG=1 (bbox/max error of differing frames), PROG=n (progress every n frames), DUMP=k (writes /tmp/mhc-agent/js_<k>.raw + gold_<k>.raw)
+// env SNAP (default ~/tmp/claude/mhc-agent/s/boot), CKDIR, ROWS (rows.json), DIAG=1 (bbox/max error of differing frames), PROG=n (progress every n frames), DUMP=k (writes ~/tmp/claude/mhc-agent/js_<k>.raw + gold_<k>.raw)
 import fs from 'fs'; import zlib from 'zlib';
 import * as R from './js/x86rt.mjs';
 const G = await import(process.env.GEN || './js/mhc.gen.mjs');
 import { createCore } from './core.mjs';
-const [,, GOLD, K00, NF0] = process.argv, K0 = +(K00 || 0), NF = +(NF0 || 1e9), SNAP = process.env.SNAP || '/tmp/mhc-agent/s/boot';
+const [,, GOLD, K00, NF0] = process.argv, K0 = +(K00 || 0), NF = +(NF0 || 1e9), SNAP = process.env.SNAP || process.env.HOME + '/tmp/claude/mhc-agent/s/boot';
 const rows = JSON.parse(fs.readFileSync(process.env.ROWS || new URL('../golden/rows.json', import.meta.url))).rows;
 const core = createCore(R, G, rows); core.loadBase(JSON.parse(fs.readFileSync(SNAP + '.json')), fs.readFileSync(SNAP + '.bin'));
 if (K0 > 0) { const D = process.env.CKDIR; const ck = JSON.parse(fs.readFileSync(D + '/ck.json')).list.find(c => c.k === K0); core.restore(ck.st, zlib.inflateRawSync(fs.readFileSync(D + '/ck/ck_' + K0 + '.bin'))); }
@@ -25,7 +25,7 @@ core.setHook(k => {
     bad++; let d = 0, x0 = 1e9, x1 = -1, y0 = 1e9, y1 = -1, mx = 0; for (let i = 0; i < g.length; i++) if (fr[i] !== g[i]) { d++; const y = i >> 11, x = (i & 2047) >> 2; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); mx = Math.max(mx, Math.abs(fr[i] - g[i])); }
     badl.push([k, d]); if (bad <= +(process.env.NBAD || 5)) console.log('frame', k, 'differs in', d, 'bytes', process.env.DIAG ? `bbox x ${x0}-${x1} y ${y0}-${y1} max ${mx}` : '');
   }
-  if (process.env.DUMP && k === +process.env.DUMP) { fs.writeFileSync('/tmp/mhc-agent/js_' + k + '.raw', fr); fs.writeFileSync('/tmp/mhc-agent/gold_' + k + '.raw', g); }
+  if (process.env.DUMP && k === +process.env.DUMP) { fs.writeFileSync(process.env.HOME + '/tmp/claude/mhc-agent/js_' + k + '.raw', fr); fs.writeFileSync(process.env.HOME + '/tmp/claude/mhc-agent/gold_' + k + '.raw', g); }
   if (process.env.PROG && k % +process.env.PROG === 0) console.log('progress', k, 'exact', ok, 'bad', bad, ((Date.now() - t0) / (k - K0 + 1)).toFixed(1), 'ms/frame');
 });
 try { while (core.k < K0 + NF && (process.env.RUN || core.k < goff.length)) { if (CKS && core.k % 100 === 0 && core.k > K0) saveCk(); core.step(); } }

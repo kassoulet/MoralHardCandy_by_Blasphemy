@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """export_poly.py PKL OUTDIR - probe_poly.py capture -> OUTDIR/polys.json + tex.bin (256x256x32 texture read from the boot snapshot) for tools/polytest.mjs"""
 import sys,pickle,json,base64,zlib,struct,os
-SNAP='/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/32c9b7ad-cb1e-451b-a282-9c45f32c7e6e/scratchpad/mhc/boot.mem'
+SNAP=os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/32c9b7ad-cb1e-451b-a282-9c45f32c7e6e/scratchpad/mhc/boot.mem')
 PI=pickle.load(open(sys.argv[1],'rb')); out=sys.argv[2]; os.makedirs(out,exist_ok=True)
 mem=zlib.decompress(open(SNAP,'rb').read())
 b64=lambda x:base64.b64encode(x).decode()

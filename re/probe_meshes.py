@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""probe_meshes.py SNAP T0 T1 STEP OUTDIR - harness.py plus: dump all faces of the three te2rb meshes (light index +0x58, normal, vertices) and the material colour table to /tmp/claude-1000/meshes.pkl (copy to re/golden/meshes.pkl).\nharness.py SNAP T0 T1 STEP OUTDIR - golden frames of the ORIGINAL CANDYD.EXE.
+"""probe_meshes.py SNAP T0 T1 STEP OUTDIR - harness.py plus: dump all faces of the three te2rb meshes (light index +0x58, normal, vertices) and the material colour table to ~/tmp/claude/claude-1000/meshes.pkl (copy to re/golden/meshes.pkl).\nharness.py SNAP T0 T1 STEP OUTDIR - golden frames of the ORIGINAL CANDYD.EXE.
 
 SNAP = file prefix made by snap.py (OUT.mem + OUT.st: state at the main loop 0x1dca7 after all assets are loaded).
 The demo clock is the double at [0x10c7e8] (seconds). The program recomputes it from the PIT clock every iteration unless the pause flag

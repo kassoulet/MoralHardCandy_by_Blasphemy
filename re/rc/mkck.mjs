@@ -5,7 +5,7 @@ import fs from 'fs'; import zlib from 'zlib';
 import * as R from './js/x86rt.mjs';
 import * as G from './js/mhc.gen.mjs';
 import { createCore } from './core.mjs';
-const [,, OUT, N0, CK0] = process.argv, NF = +(N0 || 1e9), CK = +(CK0 || 100), SNAP = process.env.SNAP || '/tmp/mhc-agent/s/boot';
+const [,, OUT, N0, CK0] = process.argv, NF = +(N0 || 1e9), CK = +(CK0 || 100), SNAP = process.env.SNAP || process.env.HOME + '/tmp/claude/mhc-agent/s/boot';
 const rows = JSON.parse(fs.readFileSync(new URL('../golden/rows.json', import.meta.url))).rows;
 const j = JSON.parse(fs.readFileSync(SNAP + '.json')), bin = fs.readFileSync(SNAP + '.bin');
 const core = createCore(R, G, rows); core.loadBase(j, bin);

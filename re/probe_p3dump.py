@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """probe_p3dump.py (copy of probe_p3 header + capture of the part-3 object o at every 0x2af00 call -> OUT/cap.pkl)\n"""
-"""probe_p3.py SNAP T0 T1 STEP OUTDIR - harness.py, then re-run the load-time lighting 0x366d0 (-> 0x347e0 per Tube/Sphere face, light vector (1,0,0), see 0x291df) on the loaded scene and dump per call: the 4x4 matrix at 0x31690 (EBX), face normal in, vector out, face +0x58 -> re/golden/light.pkl.\nprobe_meshes.py SNAP T0 T1 STEP OUTDIR - harness.py plus: dump all faces of the three te2rb meshes (light index +0x58, normal, vertices) and the material colour table to /tmp/claude-1000/meshes.pkl (copy to re/golden/meshes.pkl).\nharness.py SNAP T0 T1 STEP OUTDIR - golden frames of the ORIGINAL CANDYD.EXE.
+"""probe_p3.py SNAP T0 T1 STEP OUTDIR - harness.py, then re-run the load-time lighting 0x366d0 (-> 0x347e0 per Tube/Sphere face, light vector (1,0,0), see 0x291df) on the loaded scene and dump per call: the 4x4 matrix at 0x31690 (EBX), face normal in, vector out, face +0x58 -> re/golden/light.pkl.\nprobe_meshes.py SNAP T0 T1 STEP OUTDIR - harness.py plus: dump all faces of the three te2rb meshes (light index +0x58, normal, vertices) and the material colour table to ~/tmp/claude/claude-1000/meshes.pkl (copy to re/golden/meshes.pkl).\nharness.py SNAP T0 T1 STEP OUTDIR - golden frames of the ORIGINAL CANDYD.EXE.
 
 SNAP = file prefix made by snap.py (OUT.mem + OUT.st: state at the main loop 0x1dca7 after all assets are loaded).
 The demo clock is the double at [0x10c7e8] (seconds). The program recomputes it from the PIT clock every iteration unless the pause flag
@@ -90,7 +90,7 @@ def hret(uc,a,sz,_):
         n,esi,eax,edx,args,ecx=PEND.pop(a)
         LOG.append((n,esi,eax,edx,args,mem(esi,64),b'',E.ireg('ESI'),E.ireg('EAX')))
 import re as _re
-_L=open(os.environ.get('DIS','/tmp/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/ee2a8b14-2a08-455b-b04f-849a9a37efa6/scratchpad/d2af.txt')).read().splitlines()
+_L=open(os.environ.get('DIS',os.path.expanduser('~/tmp/claude/claude-1000/-home-gautier-SynologyDrive-code-current-demoports/ee2a8b14-2a08-455b-b04f-849a9a37efa6/scratchpad/d2af.txt'))).read().splitlines()
 for _i,_l in enumerate(_L):
     _m=_re.search(r'call\s+0x([0-9a-f]+)',_l)
     if _m and int(_m.group(1),16) in FN:

@@ -1,7 +1,7 @@
 #!/bin/sh
-# re/rc/gen.sh : recompile the code of CANDYD.EXE (0x1000-0x90000) -> js/mhc.gen.mjs.  needs $SNAPP.flat / $SNAPP.code.dis (mksnap.py; default /tmp/mhc-agent/s/boot)
+# re/rc/gen.sh : recompile the code of CANDYD.EXE (0x1000-0x90000) -> js/mhc.gen.mjs.  needs $SNAPP.flat / $SNAPP.code.dis (mksnap.py; default ~/tmp/claude/mhc-agent/s/boot)
 cd "$(dirname "$0")" || exit 1
-SNAPP=${SNAPP:-/tmp/mhc-agent/s/boot}
+SNAPP=${SNAPP:-$HOME/tmp/claude/mhc-agent/s/boot}
 export CLO=1000 CHI=90000
 ENTRIES=${ENTRIES:-$(cat entries.txt)}
 export ENTRIES

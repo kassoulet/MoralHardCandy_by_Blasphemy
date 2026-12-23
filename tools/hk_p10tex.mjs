@@ -1,4 +1,4 @@
-// usage: K0=4145 node tools/rchook.mjs RCP 4145 4623 tools/hk_p10tex.mjs /dev/null  -> /tmp/moralhardcandy-agent/s25/tex.json; then node tools/mkp10tex.mjs /tmp/moralhardcandy-agent/s25/tex.json
+// usage: K0=4145 node tools/rchook.mjs RCP 4145 4623 tools/hk_p10tex.mjs /dev/null  -> ~/tmp/claude/moralhardcandy-agent/s25/tex.json; then node tools/mkp10tex.mjs ~/tmp/claude/moralhardcandy-agent/s25/tex.json
 // textures of part 10 by port mesh index: at each 0x3d520 entry, port lists vs original lists give mesh index -> material pointer;
 // dump material +0xc (mask), image (+0x18: w, h, pixels +0x10) as 256*h dwords (the drawer's stride) at first sight; recheck every 40 frames
 import fs from 'fs';
@@ -17,4 +17,4 @@ export function enter(a,R,r){ const ctx=r.eax, base=I(R,ctx+0x10);
       if(!tex[s.mat]) tex[s.mat]={ptr:mat,...dump(R,mat)}; else if(k%40===0&&tex[s.mat].ptr===mat&&dump(R,mat).d!==tex[s.mat].d) changed++;
       p=I(R,p+0x28); } }
   k++; return null; }
-export function leave(a,R,c){ if(k>4623){ fs.writeFileSync('/tmp/moralhardcandy-agent/s25/tex.json',JSON.stringify(tex)); console.log('textures',Object.keys(tex).length,'changed on recheck',changed); } }
+export function leave(a,R,c){ if(k>4623){ fs.writeFileSync(process.env.HOME + '/tmp/claude/moralhardcandy-agent/s25/tex.json',JSON.stringify(tex)); console.log('textures',Object.keys(tex).length,'changed on recheck',changed); } }

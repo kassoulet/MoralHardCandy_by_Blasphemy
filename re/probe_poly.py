@@ -39,7 +39,7 @@ def feed(t):
 def at_wait(uc,a,sz,_): uc.mem_write(0x10c7f8,struct.pack('<I',(u32(0x10c7f4)+1)&0xffffffff))
 E.mu.hook_add(UC_HOOK_CODE,at_wait,begin=0x1d490,end=0x1d490)
 # call sites of 0x29da0 (disassembly)
-SITES=[int(m.group(1),16) for l in open(os.environ.get('DIS','/tmp/d.txt')) if (m:=re.match(r'\s*([0-9a-f]+):\tcall\s+0x',l))]
+SITES=[int(m.group(1),16) for l in open(os.environ.get('DIS',os.path.expanduser('~/tmp/claude/d.txt'))) if (m:=re.match(r'\s*([0-9a-f]+):\tcall\s+0x',l))]
 RES=[]; cur=[None]; LASTH={}
 def surfs():
     """all surface objects we know: (name,ptr) -> raw bytes of w*h*4 (pitch applied)"""
