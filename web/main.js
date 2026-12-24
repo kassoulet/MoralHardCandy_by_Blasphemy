@@ -9,7 +9,8 @@ const now=()=>performance.now()/1000;
 // Play/seek/unpause arrives (module load, buffering) the picture holds at tBase; with no audio at all for 1 s (e.g. headless) it
 // falls back to the wall clock.
 let anc=null, waitSince=0, wallMode=false, expect=false;
-const lat=()=>128/ac.sampleRate+(ac.outputLatency||ac.baseLatency||0);
+// reading outputLatency can freeze the page for good in Firefox, so it is not read there; the picture is then early by that (unmeasured) delay
+const FIREFOX=/firefox/i.test(navigator.userAgent), lat=()=>128/ac.sampleRate+(!FIREFOX&&ac.outputLatency||ac.baseLatency||0);
 function cur(){
   if(!playing) return tBase;
   if(anc) return Math.min(dur,Math.max(tBase,anc.pos+(ac.currentTime-anc.at)-lat()));

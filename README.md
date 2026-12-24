@@ -37,6 +37,7 @@ References: the original code under Unicorn (`re/gold.py`, real x87 control word
 | Unpacking of `CANDYD.EXE` (`re/unpack_*.py`) | **exact** (the stub's own loader run under Unicorn) |
 | Part table (14 parts) | positions read from the EXE; times derived from the XM; files from a static string scan (`re/partmap.py`) |
 | Music | the original XM through libopenmpt (not MIDAS/BASS): same notes, not bit-exact mixing; libopenmpt plays the pattern loops like the original's MIDAS (same row sequence, 324.22 s), the pictures follow it (see Music sync); never listened to by ear, never compared against the original |
+| Sync in Firefox | Reading the browser's `AudioContext.outputLatency` can freeze the page for good in Firefox (cause unknown), so since 2026-12-24 the player does not read it there and the picture runs ahead of the sound by the output delay, which is not measured. Headless Firefox, load + Play + seek: 2 of 12 loads of the live page froze with the read, 0 of 15 without it. |
 | Chrome | not tested (no Chrome on this machine); Firefox headless only |
 
 ## Sync note
