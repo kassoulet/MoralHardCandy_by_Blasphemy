@@ -49,6 +49,7 @@ export function viewMatrix(pos,tgt,roll){
 }
 export const PROJ=(()=>{const m=mid();m[0]=f(2/8);m[5]=f(2/4);return m;})();
 // ---- scene
+const DEPTHK2=f(f(4096)/f(88000));   // depth scale of part 2
 export const setWireLog=l=>{WIRELOG=l;};
 export class Te2rb{
   constructor(d,tex){
@@ -62,26 +63,25 @@ export class Te2rb{
     return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),hermite(c.roll,fr,1)[0]);}
   // 0x31690 camera-space vertices: cam_j = ((y*M[4+j] + x*M[j]) + z*M[8+j]) + M[12+j], one float32 store per component
   xform(P,M){const n=P.length/3,o=new Float32Array(n*3);
-    for(let i=0;i<n;i++){const x=P[3*i],y=P[3*i+1],z=P[3*i+2];
-      for(let j=0;j<3;j++) o[3*i+j]=((y*M[4+j]+x*M[j])+z*M[8+j])+M[12+j];}
+    const [m0,m1,m2,,m4,m5,m6,,m8,m9,m10,,m12,m13,m14]=M;
+    for(let i=0;i<3*n;i+=3){const x=P[i],y=P[i+1],z=P[i+2];
+      o[i]=((y*m4+x*m0)+z*m8)+m12; o[i+1]=((y*m5+x*m1)+z*m9)+m13; o[i+2]=((y*m6+x*m2)+z*m10)+m14;}
     return o;}
   items(t){
     const V=this.view(t),Vp=mm(V,PROJ),q=[];
     // Sphere01: textured polygons
     {const S=this.sph,C=this.xform(S.v,mm(S.W,Vp));
      for(let k=0;k<S.f.length;k+=3){
-       const P=[0,1,2].map(i=>{const a=S.f[k+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:[S.uv[2*a],S.uv[2*a+1]],fl:0};});
-       const r=this.face(P,true); if(r)q.push({idx:r.idx,n:q.length,kind:1,vs:r.vs});}}
+       const r=meshFace(C,S.f,k/3,S.uv,true,0,DEPTHK2); if(r)q.push({idx:r.idx,n:q.length,kind:1,vs:r.vs});}}
     // Tube03: wire
     {const T=this.tube,M=mm(worldTube(T.t),Vp),C=this.xform(T.v,M);
      for(let k=0;k<T.f.length/3;k++){
-       const P=[0,1,2].map(i=>{const a=T.f[3*k+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
-       const r=this.face(P,false,T.ff[k]); if(r)q.push({idx:r.idx,n:q.length,kind:0,vs:r.vs,fl:r.fl,li:T.li[k]});}}
+       const r=meshFace(C,T.f,k,null,false,T.ff[k],DEPTHK2); if(r)q.push({idx:r.idx,n:q.length,kind:0,vs:r.vs,fl:r.fl,li:T.li[k]});}}
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n);   // buckets 0..4095, head insertion (LIFO within a bucket)
     return q.filter(e=>e.idx>=0&&e.idx<4096);
   }
   // cull, outcode, clip, project: one queued face or null
-  face(P,tex,fl=0,sc=f(f(4096)/f(88000)),keepBack=false){
+  face(P,tex,fl=0,sc=DEPTHK2,keepBack=false){
     const p0=P[0].c,p1=P[1].c,p2=P[2].c;
     const e=[0,1,2].map(k=>f(p1[k]-p0[k])),d=[0,1,2].map(k=>f(p2[k]-p0[k]));
     const n=[f(e[1]*d[2]-d[1]*e[2]),f(e[2]*d[0]-d[2]*e[0]),f(e[0]*d[1]-d[0]*e[1])];   // 0x32db0: float32 normal, facing test in double
@@ -92,7 +92,7 @@ export class Te2rb{
     if(cs[0]|cs[1]|cs[2]){P.forEach((p,i)=>p.fl=(fl>>i)&1); P=clip(P); if(!P)return null;}
     else P.forEach((p,i)=>p.fl=(fl>>i)&1);
     const vs=P.map(p=>{const iz=1/p.c[2];   // 0x33f70 projection
-      const v={c:p.c,sx:f((256*p.c[0])*iz+255.5),sy:f(127.5-(128*p.c[1])*iz),fl:p.fl,uv:p.uv};
+      const sx=f((256*p.c[0])*iz+255.5),sy=f(127.5-(128*p.c[1])*iz), v={sx,sy,x:sx,y:sy,fl:p.fl,uv:p.uv,iz:0,uz:0,vz:0};   // x, y: the names the rasterizers use
       if(tex){const k=f(f(0.01)/p.c[2]);v.iz=k;v.uz=f(k*p.uv[0]);v.vz=f(k*p.uv[1]);} return v;});
     const dep=f(((p(P,0)+p(P,1))+p(P,2))*f(1/3));   // 0x340a0
     const idx=rint(4095-dep*sc);
@@ -104,17 +104,33 @@ export class Te2rb{
   render(t,surf){
     const S={buf:surf,w:512,h:256,pitch:512};
     for(const it of this.items(t)){
-      if(it.kind) texturedPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy,uz:v.uz,vz:v.vz,iz:v.iz})),{w:256},this.texSpan);
-      else{ flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),addSpan(this.ramp3[it.li])); wire(it.vs,this.ramp,surf); }   // material colour = ramp[light index]
+      if(it.kind) texturedPoly(S,it.vs,{w:256},this.texSpan);
+      else{ flatPoly(S,it.vs,addSpan(this.ramp3[it.li])); wire(it.vs,this.ramp,surf); }   // material colour = ramp[light index]
     }
   }
 }
-const p=(P,i)=>P[i].c[2];
+// Face j of a mesh for one pass: the same cull, outcode, clip and projection as Te2rb.face, without building objects for the faces that are dropped (most of them).
+// C = camera-space vertices, F = face indices, UV = u, v per vertex or null; the other arguments as in face(). Returns {idx, vs, fl, back} or null.
+export function meshFace(C,F,j,UV,tex,fl,sc,keepBack=false){
+  const a=F[3*j],b=F[3*j+1],c=F[3*j+2], x0=C[3*a],y0=C[3*a+1],z0=C[3*a+2], x1=C[3*b],y1=C[3*b+1],z1=C[3*b+2], x2=C[3*c],y2=C[3*c+1],z2=C[3*c+2];
+  const ex=f(x1-x0),ey=f(y1-y0),ez=f(z1-z0), dx=f(x2-x0),dy=f(y2-y0),dz=f(z2-z0);
+  const dot=(f(ez*dx-dz*ex)*y0+f(ey*dz-dy*ez)*x0)+f(ex*dy-dx*ey)*z0;
+  if(dot<0&&!keepBack) return null;
+  const c0=outcode(x0,y0,z0),c1=outcode(x1,y1,z1),c2=outcode(x2,y2,z2);
+  if(c0&c1&c2) return null;
+  if(c0|c1|c2) return Te2rb.prototype.face([a,b,c].map(q=>({c:[C[3*q],C[3*q+1],C[3*q+2]],uv:UV?[UV[2*q],UV[2*q+1]]:null,fl:0})),tex,fl,sc,keepBack);
+  const vertex=(q,x,y,z,edge)=>{ const iz=1/z, sx=f((256*x)*iz+255.5), sy=f(127.5-(128*y)*iz), v={sx,sy,x:sx,y:sy,fl:edge,uv:UV?[UV[2*q],UV[2*q+1]]:null,iz:0,uz:0,vz:0};
+    if(tex){ const k=f(f(0.01)/z); v.iz=k; v.uz=f(k*UV[2*q]); v.vz=f(k*UV[2*q+1]); } return v; };
+  const vs=[vertex(a,x0,y0,z0,fl&1),vertex(b,x1,y1,z1,fl>>1&1),vertex(c,x2,y2,z2,fl>>2&1)];
+  return {idx:rint(4095-f(((z0+z1)+z2)*THIRD)*sc),vs,fl,back:dot<0};
+}
+const THIRD=f(1/3), p=(P,i)=>P[i].c[2];
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};   // round half to even (np.rint)
 // Tube03 node matrix: axis permutation + node position; W[0] is not 0 but -5.0065154e-8, the float noise of the engine's rotation: what part7.js nodeMatrix gives
 // for Tube03's 3DS rotation key (90 degrees about z), all 16 entries equal (Session 31). It moves the third column by 2 ulp at the real 53-bit precision.
 export function worldTube(t){const W=new Float32Array(16);W[0]=-5.0065153800460394e-8;W[2]=-1;W[5]=1;W[8]=1;W[12]=t[0];W[13]=0;W[14]=t[1];W[15]=1;return W;}
-function code(c){const [x,y,z]=c,nz=-z;let b=0;if(nz>x)b|=1;if(x>z)b|=2;if(nz>y)b|=4;if(y>z)b|=8;return b;}
+function outcode(x,y,z){const nz=-z;let b=0;if(nz>x)b|=1;if(x>z)b|=2;if(nz>y)b|=4;if(y>z)b|=8;return b;}
+const code=c=>outcode(c[0],c[1],c[2]);
 // 0x329a0: new vertex t*B + (1-t)*A, t a double: products and sums stored as float32, t and 1-t rounded to float32 first
 function lerpv(A,B,td){const t=f(td),o=f(1-td);
   return {c:[0,1,2].map(k=>f(f(t*B.c[k])+f(o*A.c[k]))),uv:A.uv?[0,1].map(k=>f(f(t*B.uv[k])+f(o*A.uv[k]))):null,fl:0};}
@@ -179,7 +195,7 @@ function drawLine(s32,ramp,{a,cnt,frac,xs,ys,slope}){
 }
 
 // the pass pieces that do not depend on the Te2rb instance (used by part3.js): camera-space transform and the cull/clip/project of one face
-export const xform=Te2rb.prototype.xform, faceOf=Te2rb.prototype.face;
+export const xform=Te2rb.prototype.xform;
 // ---- load-time mesh vertices (shared by the 3DS scenes; parts 4 and 7)
 const AX=[0,2,1];   // 3DS (x, y, z) -> engine (x, z, y), rows and columns of the mesh matrix too (table 0x107968)
 // 0x315f0: p*M with the y product stored as float32 first

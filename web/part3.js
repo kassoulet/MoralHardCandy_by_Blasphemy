@@ -4,9 +4,11 @@
 // part 3 = frames 1401..1880; the object state is replayed from the part's first call (no geometry, cheap).
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
+import {FT} from './grid.js';
+import {reached} from './schedule.js';
 import {sin as xsin,cos as xcos,atan2 as xatan2} from './libm.mjs';
 import {mm} from './te2rb.js';
-export let START=56.0, FIRST_FRAME=1401, LAST_FRAME=1880, FT=0.04;   // part 3 = the original's frames 1401..1880 (t = k*0.04)
+export let START=56.0, FIRST_FRAME=1401, LAST_FRAME=1880;   // part 3 = the original's frames 1401..1880 (t = k*0.04)
 const PI=Math.PI, PIH=1.5707963267948966;
 // ---- matrices (row vectors; mm = 0x3aa50 as in te2rb.js: one float32 store per element)
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
@@ -64,8 +66,8 @@ export function normals(V,F){
   const nf=F.length/3,o=new Float32Array(nf*3);
   for(let k=0;k<nf;k++){
     const a=3*F[3*k],b=3*F[3*k+1],c=3*F[3*k+2];
-    const e1=[f(V[b]-V[a]),f(V[b+1]-V[a+1]),f(V[b+2]-V[a+2])],e2=[f(V[c]-V[a]),f(V[c+1]-V[a+1]),f(V[c+2]-V[a+2])];
-    const x=f(e2[1]*e1[2]-e2[2]*e1[1]),y=f(e2[2]*e1[0]-e2[0]*e1[2]),z=f(e2[0]*e1[1]-e2[1]*e1[0]);
+    const ux=f(V[b]-V[a]),uy=f(V[b+1]-V[a+1]),uz=f(V[b+2]-V[a+2]), vx=f(V[c]-V[a]),vy=f(V[c+1]-V[a+1]),vz=f(V[c+2]-V[a+2]);
+    const x=f(vy*uz-vz*uy),y=f(vz*ux-vx*uz),z=f(vx*uy-vy*ux);
     const r=1/f(Math.sqrt((y*y+x*x)+z*z));
     o[3*k]=f(x*r);o[3*k+1]=f(y*r);o[3*k+2]=f(z*r);
   }
@@ -79,13 +81,15 @@ export function lightIdx(N,L){
   for(let k=0;k<nf;k++){
     const d=(N[3*k+1]*L[1]+N[3*k]*L[0])+N[3*k+2]*L[2];
     let c; if(d<=-1)c=-1; else{c=f(d); if(c>=1)c=1;}
-    o[k]=Math.trunc(128-((PIH-acos(c))*126)*0.6366197723675814)&255;
+    let v=128-(Math.atan2(c,Math.sqrt(1-c*c))*126)*0.6366197723675814;   // the engine's atan2 only matters where this lands next to an integer
+    if(Math.abs(v-Math.round(v))<1e-6) v=128-((PIH-acos(c))*126)*0.6366197723675814;
+    o[k]=Math.trunc(v)&255;
   }
   return o;
 }
 // ---- rendering (0x36250 pass on the part-2 engine, then the layers 0x2af00 draws on top)
-import {flatPoly,halfAddSpan,gradient} from './raster.js';
-import {xform,faceOf} from './te2rb.js';
+import {flatPoly,halfAddSpan,gradient,addSat} from './raster.js';
+import {xform,meshFace} from './te2rb.js';
 import {sprite} from './te2rbfx.js';
 const DEPTHK=Math.fround(4096/500);   // ctx+0x38 while part 3 runs (part 2: 4096/88000), read from the emulator
 const W=512,H=256, CLEAR=0x233854;   // 0x43730(0x23,0x54,0x38) -> 0x43390 clears the surface to this colour first
@@ -96,8 +100,8 @@ export function parseFx(b){   // b: inflated bytes of part3_fx.bin: biku2 (B,G,R
   const hex=spr(195,168),cir=spr(30,109),knap=[0,1,2,3].map(()=>spr(67,67)),T=cut(65536);
   return {bg,hex,cir,knap,T};
 }
-const addB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.min(255,(d>>>k&255)+(s>>>k&255))<<k;return r>>>0;};   // 0x8306f paddusb
-const subB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.max(0,(d>>>k&255)-(s>>>k&255))<<k;return r>>>0;};  // 0x830e2 psubusb
+const addB=addSat;   // 0x8306f paddusb
+const subB=(d,s)=>~addSat(~d,s)>>>0;  // 0x830e2 psubusb: 255 - min(255, (255 - d) + s) per byte
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};
 // material colour table by light index, built by the init (0x2aa20..0x2ab53) with the gradient routine 0x43880: black, black -> (50, 80, 120) over 113..176,
 // -> (155, 235, 255) over 177..245, that colour up to 255; equal to the table read from memory before (256/256 entries, Session 31)
@@ -112,7 +116,7 @@ export class Part3{
   state(k){
     if(!this.cs||this.cs.k>k) this.cs={k:FIRST_FRAME-1,s:initState(),i:0,fr:null};
     const c=this.cs;
-    while(c.k<k){ c.k++; const t=c.k*FT; while(c.i<this.ev.length&&this.ev[c.i][1]<=t){applyEvent(c.s,this.ev[c.i][0],this.ev[c.i][1]);c.i++;} c.fr=stepFrame(c.s,t); }
+    while(c.k<k){ c.k++; const t=c.k*FT; while(c.i<this.ev.length&&reached(this.ev[c.i],t)){applyEvent(c.s,this.ev[c.i][0],this.ev[c.i][1]);c.i++;} c.fr=stepFrame(c.s,t); }
     return c.fr;
   }
   // the 0x36250 pass, queue: deformed mesh, faces culled/clipped/projected, depth-sorted
@@ -120,8 +124,7 @@ export class Part3{
     const fr=this.state(k),V=deform(this.src,fr),N=normals(V,this.F),I=lightIdx(N,fr.L);
     const C=xform(V,mm(fr.cam,PROJ)),F=this.F,q=[];
     for(let i=0;i<F.length/3;i++){
-      const P=[0,1,2].map(j=>{const a=F[3*i+j];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
-      const r=faceOf(P,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});
+      const r=meshFace(C,F,i,null,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});
     }
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n);   // 4096 depth buckets, head insertion (LIFO within a bucket); the fill is not commutative here
     return q;
@@ -129,7 +132,7 @@ export class Part3{
   // draw: clear, then each face as a flat polygon with span fn 0x834ce (halve, then add the material colour of its light index)
   scene(k,s32){
     s32.fill(CLEAR); const S={buf:s32,w:W,h:H,pitch:W};
-    for(const e of this.faces(k)) flatPoly(S,e.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.mat[e.li]));
+    for(const e of this.faces(k)) flatPoly(S,e.vs,halfAddSpan(this.mat[e.li]));
   }
   // gradient streak (0x2b543): 512 grey levels from a 5-term sin/cos sum (doubles; phases from the double dT), subtracted (psubusb) from every row
   streak(fr){

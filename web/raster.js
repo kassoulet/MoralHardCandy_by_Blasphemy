@@ -260,11 +260,14 @@ export function textureSpan(texBuf, mask) {
     }
   };
 }
+// dst*w >> 8 on the three colour bytes (w = 0..255), fourth byte cleared; and the per-byte wrapping sum of two such colours
+export const scale3 = (d, w) => ((((d & 0xff00ff) * w >>> 8) & 0xff00ff) | (((d & 0xff00) * w >>> 8) & 0xff00));
+export const wrapAdd3 = (a, b) => (((a & 0xff00ff) + (b & 0xff00ff)) & 0xff00ff) | (((a & 0xff00) + (b & 0xff00)) & 0xff00);
 // saturated per-byte add (paddusb)
 export function addSat(d, c) {
-  let r = 0;
-  for (let k = 0; k < 32; k += 8) r |= Math.min(255, (d >>> k & 255) + (c >>> k & 255)) << k;
-  return r >>> 0;
+  // all four bytes at once: add the low 7 bits of each, then bit 7 without carry; a byte that overflowed becomes 255
+  const s = (d & 0x7f7f7f7f) + (c & 0x7f7f7f7f), over = ((d & c) | ((d | c) & s)) & 0x80808080;
+  return ((s ^ ((d ^ c) & 0x80808080)) | ((over << 1) - (over >>> 7))) >>> 0;
 }
 // 0x83301: dst = paddusb(dst, colour)
 export const addSpan = colour => (buf, i, n) => { for (const e = i + n; i < e; i++) buf[i] = addSat(buf[i], colour); };
@@ -290,6 +293,16 @@ export function stretchBlit(dst, src, cx, cy, sx, sy, row) {
   const bw = X1 - X0, bh = Y1 - Y0;
   if (bw > 0 && bh > 0) row(Y0 * dst.pitch + X0, u0, v0, du, dv, bw, bh);
 }
+// 0x827b2 on every row of a stretchBlit: dst = paddusb(dst, nearest texel), 16.16 steps (du, dv). src = {d, pitch}; for a source one texel wide (the flash) a row has one colour.
+export function addTexels(buf, pitch, src, start, u0, v0, du, dv, w, h) {
+  const tex = src.d, oneColour = src.pitch === 1 && u0 >= 0 && u0 + (w - 1) * du < 65536;
+  for (let y = 0, v = v0 >>> 0, d = start; y < h; y++, v = (v + dv) >>> 0, d += pitch) {
+    const row = (v >>> 16) * src.pitch;
+    if (oneColour) { const c = tex[row]; if (c) addRun(buf, d, w, c); continue; }
+    for (let x = 0, u = u0 >>> 0; x < w; x++, u = (u + du) >>> 0) { const c = tex[row + (u >>> 16)]; if (c) buf[d + x] = addSat(buf[d + x], c); }
+  }
+}
+function addRun(buf, i, n, colour) { for (const e = i + n; i < e; i++) buf[i] = addSat(buf[i], colour); }
 // 0x83417: dst = paddusb((dst >> 1) & 0x7f7f7f7f, (colour >> 1) & 0x7f7f7f7f) (average of the pixel and the colour)
 export const avgSpan = colour => { const c = colour >>> 1 & 0x7f7f7f7f; return (buf, i, n) => { for (const e = i + n; i < e; i++) buf[i] = addSat(buf[i] >>> 1 & 0x7f7f7f7f, c); }; };
 // 0x43880: gradient of count entries from colour B to colour A (float r, g, b), from index start: d = f((A - B) * (1/count)) per channel,

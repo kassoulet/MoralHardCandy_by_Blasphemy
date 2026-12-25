@@ -24,20 +24,38 @@ function addUp(a, b) {
   if (r < s) return nextUp(r);
   return err > 0 ? nextUp(r) : r;
 }
+// the double nearest above or equal to a + b, exactly (the same for a float64 store)
+const D64 = new Float64Array(1), D32 = new Uint32Array(D64.buffer);
+function addUp64(a, b) {
+  const s = a + b, bb = s - a, err = (a - (s - bb)) + (b - bb);
+  if (!(err > 0)) return s;
+  D64[0] = s;
+  if (s >= 0) { if (++D32[0] === 0) D32[1]++; } else if (D32[0]-- === 0) D32[1]--;
+  return D64[0];
+}
 const ceilI = x => Math.ceil(x) | 0;
+// Shortcut for float32 stores: v = the value computed in plain doubles, err = a bound of its distance to the extended value. When v - err and v + err are stored as
+// the same float32 the extended value is too; otherwise NaN, and the caller computes it with the pairs.
+function quick32(v, err) { const a = addUp(v, -err); return a === addUp(v, err) ? a : NaN; }
+const EPS = 1e-15;   // a few units of 2^-53, relative to the largest term
 
 // the span's values at pixel x (x - s.x0 is an int, its product by a float32 is exact)
-const at = (s, x) => { const d = x - s.x0; return { uz: addUp(s.duz * d, s.uz), vz: addUp(s.dvz * d, s.vz), iz: addUp(s.diz * d, s.iz) }; };
+class Span { constructor(x0, x1, uz, vz, iz, duz, dvz, diz, mat) { this.x0 = x0; this.x1 = x1; this.uz = uz; this.vz = vz; this.iz = iz; this.duz = duz; this.dvz = dvz; this.diz = diz; this.mat = mat; } }
 // move the span's start to x
-function advance(s, x) { const a = at(s, x); s.x0 = x; s.uz = a.uz; s.vz = a.vz; s.iz = a.iz; }
+function advance(s, x) { const d = x - s.x0; if (s.duz !== 0) s.uz = addUp(s.duz * d, s.uz); if (s.dvz !== 0) s.vz = addUp(s.dvz * d, s.vz); s.iz = addUp(s.diz * d, s.iz); s.x0 = x; }
 // a new span: s's pixels x0..x1 (values computed from s at x0)
-const part = (s, x0, x1) => ({ x0, x1, ...at(s, x0), duz: s.duz, dvz: s.dvz, diz: s.diz, mat: s.mat });
+function part(s, x0, x1) { const d = x0 - s.x0; return new Span(x0, x1, s.duz !== 0 ? addUp(s.duz * d, s.uz) : s.uz, s.dvz !== 0 ? addUp(s.dvz * d, s.vz) : s.vz, addUp(s.diz * d, s.iz), s.duz, s.dvz, s.diz, s.mat); }
+// list.splice(i, 0, s) without its temporary array
+function insertAt(list, i, s) { list.push(s); for (let k = list.length - 1; k > i; k--) list[k] = list[k - 1]; list[i] = s; }
 
-// which span is in front (larger 1/z) at both ends of the overlap [s, e) of n and c; the end value of c is stored to float32 before its compare
+// is n in front of c (larger 1/z) at the start (bit 0) and at the end (bit 1) of their overlap [s, e); the end value of c is stored to float32 before its compare
 function compare(n, c, s, e) {
-  const ns = add((s - n.x0) * n.diz, n.iz), ne = add((e - n.x0) * n.diz, n.iz);
-  const cs = add((s - c.x0) * c.diz, c.iz), ce = f32up(add((e - c.x0) * c.diz, c.iz));
-  return { frontS: less(cs, ns), frontE: less(ext(ce), ne) };
+  const ns = (s - n.x0) * n.diz, cs = (s - c.x0) * c.diz, ne = (e - n.x0) * n.diz, ce = (e - c.x0) * c.diz;   // exact products
+  const dS = (ns + n.iz) - (cs + c.iz), dE = (ne + n.iz) - (ce + c.iz);
+  // clear differences are decided in doubles (at the end 1/z of c is rounded to float32: a relative 1.2e-7); the others with the extended values
+  const frontS = Math.abs(dS) > EPS * (Math.abs(ns) + Math.abs(cs) + n.iz + c.iz) ? dS > 0 : less(add(cs, c.iz), add(ns, n.iz));
+  const frontE = Math.abs(dE) > 2e-7 * (Math.abs(ne) + Math.abs(ce) + n.iz + c.iz) ? dE > 0 : less(ext(f32up(add(ce, c.iz))), add(ne, n.iz));
+  return (frontS ? 1 : 0) | (frontE ? 2 : 0);
 }
 // x where the 1/z lines of n and c meet, truncated (0x4414c: frndint with RC = toward zero)
 const crossing = (n, c) => roundInt(div(sub(sub(c.iz, c.x0 * c.diz), sub(n.iz, n.x0 * n.diz)), sub(n.diz, c.diz)), 3);
@@ -51,46 +69,43 @@ export function insertSpan(row, n) {
   for (;;) {
     const c = row[i];
     let next = i + 1, pos = i + 1;          // the saved next span and the insertion point at the end of the list (the original's [esp+0xe8], [esp+0xf4])
-    if (n.x1 <= c.x0) { row.splice(i, 0, n); return; }
+    if (n.x1 <= c.x0) { insertAt(row, i, n); return; }
     const L = n.x0 < c.x0, R = n.x1 > c.x1;
     const s = Math.max(n.x0, c.x0), e = Math.min(n.x1, c.x1);
-    const before = () => { row.splice(i, 0, n); next++; pos++; };           // n inserted before c
-    const after = (...ss) => { row.splice(i + 1, 0, ...ss); next += ss.length; };
-    const remove = () => { row.splice(i, 1); next--; pos = i; };
     if (s === e) {
-      if (c.x1 === c.x0) remove();             // an empty span left by an earlier split: dropped
-      else if (!R) { before(); return; }
+      if (c.x1 === c.x0) { row.splice(i, 1); next--; pos = i; }             // an empty span left by an earlier split: dropped
+      else if (!R) { insertAt(row, i, n); return; }
     } else {
       // 1/z of both at the overlap ends (extended precision; the end value of c is stored to float32 before the compare)
-      const { frontS, frontE } = compare(n, c, s, e);
+      const front = compare(n, c, s, e), frontS = (front & 1) !== 0, frontE = (front & 2) !== 0;
       if (frontS !== frontE) {
         // crossing: x where the two 1/z lines meet, truncated (0x4414c), clamped to the overlap
         const xi = crossing(n, c);
         const split = Math.max(s, xi) < e ? Math.max(s, xi) : e;
         if (frontS) {                          // n in front up to split, c behind after
-          if (L && R) { const m = part(n, c.x1, n.x1); n.x1 = split; advance(c, split); before(); n = m; }
-          else if (L) { n.x1 = split; advance(c, split); before(); return; }
-          else if (R) { const p = part(c, split, c.x1), m = part(n, c.x1, n.x1); c.x1 = n.x0; n.x1 = split; after(n, p); pos = i + 3; n = m; }
-          else { const p = part(c, split, c.x1); c.x1 = n.x0; n.x1 = split; after(n, p); return; }
+          if (L && R) { const m = part(n, c.x1, n.x1); n.x1 = split; advance(c, split); insertAt(row, i, n); next++; pos++; n = m; }
+          else if (L) { n.x1 = split; advance(c, split); insertAt(row, i, n); return; }
+          else if (R) { const p = part(c, split, c.x1), m = part(n, c.x1, n.x1); c.x1 = n.x0; n.x1 = split; insertAt(row, i + 1, n); insertAt(row, i + 2, p); next += 2; pos = i + 3; n = m; }
+          else { const p = part(c, split, c.x1); c.x1 = n.x0; n.x1 = split; insertAt(row, i + 1, n); insertAt(row, i + 2, p); return; }
         } else {                               // c in front up to split, n after
-          if (L && R) { const m = part(n, split, n.x1); n.x1 = c.x0; c.x1 = split; before(); n = m; }
-          else if (L) { const m = part(n, split, n.x1), p = part(c, n.x1, c.x1); c.x1 = split; n.x1 = c.x0; before(); row.splice(i + 2, 0, m, p); return; }
+          if (L && R) { const m = part(n, split, n.x1); n.x1 = c.x0; c.x1 = split; insertAt(row, i, n); next++; pos++; n = m; }
+          else if (L) { const m = part(n, split, n.x1), p = part(c, n.x1, c.x1); c.x1 = split; n.x1 = c.x0; insertAt(row, i, n); insertAt(row, i + 2, m); insertAt(row, i + 3, p); return; }
           else if (R) { c.x1 = split; advance(n, split); }
-          else { const p = part(c, n.x1, c.x1); c.x1 = split; advance(n, split); after(n, p); return; }
+          else { const p = part(c, n.x1, c.x1); c.x1 = split; advance(n, split); insertAt(row, i + 1, n); insertAt(row, i + 2, p); return; }
         }
       } else if (frontS) {                     // n in front over the whole overlap
-        if (L && R) remove();
-        else if (L) { advance(c, n.x1); before(); return; }
+        if (L && R) { row.splice(i, 1); next--; pos = i; }
+        else if (L) { advance(c, n.x1); insertAt(row, i, n); return; }
         else if (R) c.x1 = n.x0;
-        else { const p = part(c, n.x1, c.x1); c.x1 = n.x0; after(n, p); return; }
+        else { const p = part(c, n.x1, c.x1); c.x1 = n.x0; insertAt(row, i + 1, n); insertAt(row, i + 2, p); return; }
       } else {                                 // c in front over the whole overlap
-        if (L && R) { const m = part(n, c.x1, n.x1); n.x1 = c.x0; before(); n = m; }
-        else if (L) { n.x1 = c.x0; before(); return; }
+        if (L && R) { const m = part(n, c.x1, n.x1); n.x1 = c.x0; insertAt(row, i, n); next++; pos++; n = m; }
+        else if (L) { n.x1 = c.x0; insertAt(row, i, n); return; }
         else if (R) advance(n, c.x1);
         else return;                           // n hidden
       }
     }
-    if (next >= row.length) { row.splice(pos, 0, n); return; }
+    if (next >= row.length) { insertAt(row, pos, n); return; }
     i = next;
   }
 }
@@ -108,7 +123,7 @@ export function clipVolumeSpan(opaque, vol, n) {
     const L = n.x0 < c.x0, R = n.x1 > c.x1;
     const s = Math.max(n.x0, c.x0), e = Math.min(n.x1, c.x1);
     if (s === e && !R) { vol.unshift(n); return; }
-    const { frontS, frontE } = compare(n, c, s, e);
+    const front = compare(n, c, s, e), frontS = (front & 1) !== 0, frontE = (front & 2) !== 0;
     if (frontS !== frontE) {
       const xi = crossing(n, c);
       const split = Math.max(s, xi) < e ? Math.max(s, xi) : e;
@@ -136,16 +151,19 @@ export function clipVolumeSpan(opaque, vol, n) {
 // The polygon edge walk shared by 0x3c2d0 and 0x3d790 (screen vertices {x, y, uz, vz, iz}, float32; reverse = item byte +0x30, the vertex
 // order). u/z, v/z, 1/z gradients along x from the first three vertices; the left edge carries x, u/z, v/z, 1/z, the right edge x only;
 // each row's span starts at ceil(xL) with the left edge's values moved to that pixel by the x gradients. emit(y, span) per covered row.
-// volume = 0x3d790's precision: the 1/z gradient, the left edge's 1/z and its step stay doubles (QWORD stores), its v/z start uses the
-// float32-rounded step.
+// volume = 0x3d790's precision: the 1/z gradient, the left edge's 1/z and its step stay doubles (QWORD stores). u/z and v/z are
+// left out there (0): the volume spans are drawn by depth alone (lightVolumes).
+const volumeZ = (z, d, p) => { const v = d * p, r = quick32(z + v, EPS * (Math.abs(z) + Math.abs(v))); return r === r ? r : f32up(add(z, mul(d, p))); };
 function walkPolygon(vs, reverse, mat, volume, emit) {
   const n = vs.length, dir = reverse ? -1 : 1, [A, B, C] = vs;
   const det = (B.y - C.y) * (A.x - C.x) - (B.x - C.x) * (A.y - C.y);
   if (det === 0) return;
-  const inv = ext(1 / det);
-  const dyB = sub(B.y, C.y), dyA = sub(A.y, C.y);
-  const grad = k => mul(sub(mul(sub(A[k], C[k]), dyB), mul(sub(B[k], C[k]), dyA)), inv);
-  const duz = f32up(grad('uz')), dvz = f32up(grad('vz')), dizX = grad('iz'), diz = f32up(dizX), dizD = f64up(dizX);
+  const inv = 1 / det;
+  const grad = (a, b, c) => mul(sub(mul(sub(a, c), sub(B.y, C.y)), mul(sub(b, c), sub(A.y, C.y))), inv);
+  const grad32 = (a, b, c) => {
+    const p = (a - c) * (B.y - C.y), q = (b - c) * (A.y - C.y), r = quick32((p - q) * inv, EPS * (Math.abs(p) + Math.abs(q)) * Math.abs(inv));
+    return r === r ? r : f32up(grad(a, b, c)); };
+  const duz = volume ? 0 : grad32(A.uz, B.uz, C.uz), dvz = volume ? 0 : grad32(A.vz, B.vz, C.vz), diz = grad32(A.iz, B.iz, C.iz), dizD = volume ? f64up(grad(A.iz, B.iz, C.iz)) : 0;
   let top = 0, bottom = 0, minY = vs[0].y, maxY = vs[0].y;
   for (let k = 1; k < n; k++) { const y = vs[k].y; if (y < minY) { minY = y; top = k; } else if (y > maxY) { maxY = y; bottom = k; } }
   if (top === bottom) return;
@@ -157,12 +175,13 @@ function walkPolygon(vs, reverse, mat, volume, emit) {
     const a = vs[left], nl = ring(left, dir), b = vs[nl];
     leftRows = ceilI(b.y) - ceilI(a.y);
     if (leftRows > 0) {
-      const pre = sub(ceilI(a.y), a.y), r = div(1, sub(b.y, a.y));
-      const ex = mul(sub(b.x, a.x), r), eu = mul(sub(b.uz, a.uz), r), ev = mul(sub(b.vz, a.vz), r), ez = mul(sub(b.iz, a.iz), r);
-      sx = f32up(ex); su = f32up(eu); sv = f32up(ev);
-      xL = f32up(add(mul(ex, pre), a.x)); uL = f32up(add(mul(eu, pre), a.uz));
-      if (volume) { sz = f64up(ez); vL = f32up(add(mul(sv, pre), a.vz)); zL = f64up(add(mul(sz, pre), a.iz)); }
-      else { sz = f32up(ez); vL = f32up(add(mul(ev, pre), a.vz)); zL = f32up(add(mul(ez, pre), a.iz)); }
+      const firstRow = ceilI(a.y), dy = b.y - a.y;
+      const step = (p, q) => mul(sub(q, p), div(1, sub(b.y, a.y))), start = (st, p) => add(mul(st, sub(firstRow, a.y)), p);   // extended: step per row, value at the first row
+      const step32 = (p, q) => { const v = (q - p) / dy, r = quick32(v, EPS * Math.abs(v)); return r === r ? r : f32up(step(p, q)); };
+      const start32 = (p, q) => { const v = (q - p) / dy * (firstRow - a.y), r = quick32(v + p, EPS * (Math.abs(v) + Math.abs(p))); return r === r ? r : f32up(start(step(p, q), p)); };
+      sx = step32(a.x, b.x); xL = start32(a.x, b.x);
+      if (volume) { sz = f64up(step(a.iz, b.iz)); zL = f64up(start(sz, a.iz)); }
+      else { su = step32(a.uz, b.uz); sv = step32(a.vz, b.vz); sz = step32(a.iz, b.iz); uL = start32(a.uz, b.uz); vL = start32(a.vz, b.vz); zL = start32(a.iz, b.iz); }
     }
     left = nl;
     while (leftRows > 0) {
@@ -178,9 +197,10 @@ function walkPolygon(vs, reverse, mat, volume, emit) {
         const x0 = ceilI(xL), x1 = ceilI(xR);
         if (x1 > x0) {
           const p = x0 - xL;
-          emit(y, { x0, x1, uz: addUp(duz * p, uL), vz: addUp(dvz * p, vL), iz: volume ? f32up(add(zL, mul(dizD, p))) : addUp(diz * p, zL), duz, dvz, diz, mat });
+          emit(y, new Span(x0, x1, volume ? 0 : addUp(duz * p, uL), volume ? 0 : addUp(dvz * p, vL), volume ? volumeZ(zL, dizD, p) : addUp(diz * p, zL), duz, dvz, diz, mat));
         }
-        xL = addUp(xL, sx); xR = addUp(xR, slopeR); uL = addUp(uL, su); vL = addUp(vL, sv); zL = volume ? f64up(add(zL, sz)) : addUp(zL, sz);
+        xL = addUp(xL, sx); xR = addUp(xR, slopeR);
+        if (volume) zL = addUp64(zL, sz); else { uL = addUp(uL, su); vL = addUp(vL, sv); zL = addUp(zL, sz); }
       }
     }
     if (left === bottom) return;

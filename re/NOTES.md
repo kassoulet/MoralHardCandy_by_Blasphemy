@@ -484,3 +484,38 @@ Not a wire rounding issue. At t=38.2 the differing pixel (211,194) has no line n
   - **Part 3** (0x2af00) integrates two things with the elapsed time: camera angle -= dt*a58, tunnel offset += dt*A. The speed is right at any frame rate; a58 changes on the rows 0xc00/0xc08/0xc10/0xc18 and A eases after 0xc18, so the sum depends slightly on where the frames fall. Computed against 1 ms steps: 25 fps is off by at most 1.48 degrees and 3.84 units (of 1,293), 50 fps by 0.72 and 1.87, 12.5 fps by 1.48 and 7.77.
   - **Part 13**: the snowflakes fall in pixels per second (20-159); a flake that has left the screen is replaced at the time of the frame that notices it, with new rand() values, so which flakes come next depends on the frame times (and on the clock seed anyway). Everything else in the port of that part is a function of t, and the port is exact.
 - **Result: no motion in this demo advances by a fixed amount per drawn frame**, unlike Hyperventilation. 60 and 70 fps were not run.
+
+## Session 32 (2026-12-25) - 50 and 60 pictures a second as an option; faster parts
+### The option (`?fps=50`, `?fps=60`; default 25, any other value = 25)
+- `web/grid.js` holds the rate: picture k at t = k*FT; every part uses k*FT instead of k*0.04. `web/schedule.js partFrames` computes the part table for a rate: the original sees the row that ends a part at the first picture at or after the row's time and still draws the old part there, so the next part starts one picture later; the demo exits before the first picture at or after position 0x3200. At 25 fps this gives exactly the K0/K1 of parts.json; pictures 0-15960 at 50, 0-19153 at 60.
+- All 14 parts now run on the music rows (parts 4, 6, 7, 12 used to run on loop-free frame numbers, k - shift; at 60 fps the shift is not a whole number of pictures).
+- Rows carry two times: the handlers calculate with trunc(t*1000)*0.001, but a row counts as reached at its own time t. At 25 and 50 fps both tests agree on every row; at 60 fps 186 rows fall on a picture where they do not (`schedule.js reached`).
+- **Reference**: `re/rc/ratehash.mjs W REF FPS` (W = the loop-schedule copy of the recompile; `core.mjs` takes the picture spacing): one chained run, sha1 of the pixels per picture, machine state at each part start, so single pictures can be drawn again. 15,961 pictures in 605 s, 19,154 in 737 s. 50 and 60 fps were not run under Unicorn.
+- **Result** (`tools/portrate.mjs FPS REF`, the parts set up as in main.js by `tools/portparts.mjs`): 25 fps 7,981/7,981, 50 fps 15,961/15,961, 60 fps 19,154/19,154. Part 2 as after a seek (one warm-up picture on black), every 5th picture at 50 fps: 311/311.
+- **Two port errors found by the 60 fps run** (no picture at 25 or 50 fps shows them): part 2's bars, offset = trunc(t'*+-36) without the float32 rounding the port had (115 of 1,866 pictures differed, where t'*36 is a whole number); sprites 0x31030: opaque (row fn A) only when the opacity is >= 1, opacity 255/256 goes through row fn B with T[255] (picture 12427 in part 10, 5,989 px, and 17685 in part 14, 4,142 px).
+- Player: late pictures are skipped (the picture drawn is the one due at the music's time). In part 2 up to 3 skipped pictures are not made up for in this mode: the next one is drawn over the last one shown, as on a slow PC, so pixels in the dome's cracks can then differ. The audio clock moves in steps; with it alone Firefox showed 47.0-48.5 of 50 pictures a second, so in this mode the time runs on the refresh times and is pulled to the music by 5 % per refresh (`main.js steady`). The default mode keeps its clock.
+### Speed (same pixels)
+- `libm.mjs`: sin and cos sum only the first terms in double-double and fall back to the full series when the rounding is not certain: 4.8 M random arguments, 0 results different from the full series, 200 instead of 690 ns. Light index: plain atan2 unless the result lands within 1e-6 of an integer. Per-byte colour arithmetic on whole words (`raster.js` addSat, scale3, wrapAdd3). `te2rb.js meshFace`: no objects for culled faces. `sbuffer.js`: plain doubles where the float32 result or the depth order is certain, the 64-bit pairs otherwise; no u, v for the volume spans (`tools/hk_p10lists.mjs`, which compares them, was not adapted). Part 10's cirkel sprites by pixel list.
+- ms per picture. Node: `tools/portrate.mjs 25` before (every 10th picture, parts set up as in the player, load 2-4) and after (every picture, load 3). Firefox: `FPS_=50 node tools/ffperf.mjs` after (render + RGBA conversion, load 3; no such run before the changes); pictures per second on the canvas while playing 3 s in the middle of the part (`PLAY=3`, headless, muted, load 2-3).
+
+| part | node before | node after | Firefox after, mean / worst | pictures/s at 50 | at 60 |
+|---|---|---|---|---|---|
+| 1 | 3.6 | 2.9 | 1.9 / 8 | 50.0 | 59.7 |
+| 2 | 9.5 | 6.3 | 8.3 / 43 | 50.0 | 59.7 |
+| 3 | 18.3 | 5.7 | 8.3 / 12 | 50.2 | 55.0 |
+| 4 | 8.6 | 3.5 | 4.3 / 10 | 50.0 | 60.2 |
+| 5 | 22.1 | 6.6 | 8.1 / 13 | 50.0 | 60.0 |
+| 6 | 6.6 | 3.1 | 4.6 / 18 | 50.0 | 46.6 |
+| 7 | 14.3 | 7.6 | 7.8 / 18 | 50.0 | 60.0 |
+| 8 | 12.1 | 5.0 | 6.0 / 10 | 50.0 | 60.0 |
+| 9 | 16.6 | 5.1 | 5.7 / 9 | 50.0 | 60.0 |
+| 10 | 37.0 | 12.8 | 13.2 / 34 | 50.0 | 60.0 |
+| 11 | 13.1 | 5.5 | 7.1 / 12 | 50.0 | 60.0 |
+| 12 | 12.9 | 6.6 | 9.7 / 20 | 50.0 | 60.0 |
+| 13 | 11.6 | 7.5 | 8.1 / 19 | 50.0 | 57.7 |
+| 14 | 13.0 | 6.2 | 6.2 / 13 | 49.7 | 60.0 |
+
+- At 60 on a 60 Hz refresh a picture change can fall right on a refresh, so some are doubled and some skipped (parts 3, 6, 13 in this run); the cause was not measured. The densest stretch of part 10 (200-206 s) takes 16-21 ms in node, so there 50 is not certain on a slower machine.
+### Checks
+- `tools/fftest.mjs RCLOOP 20,40,65,90,110,125,140,165,180,212,220,230,240,250,270,280,300,317,205`: 0 differing pixels at the 19 seeks, default, `FPS_=50` and `FPS_=60` (the last two against the node port, itself equal to the recompile); clock source music, pause holds; `FPS_=37` = the default. While playing from 205 s: 24.8, 49.5, 59.1 pictures/s.
+- Not checked: a real screen, full screen, Chrome, sound by ear, other refresh rates than the 60 Hz headless Firefox uses.

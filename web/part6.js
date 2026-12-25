@@ -2,14 +2,15 @@
 // toggled at random on music events. Port of the part's frame function 0x22030, the curve 0x2d1a0 / 0x2ce00 / 0x822e8 and the event handler 0x224a0
 // (x87 at 53 bits, CW 0x127f). Read from the original's memory (re/p6_export.py): the curve's weight/colour tables and hermite basis tables
 // (built at start-up). The tile grid and the rand seed follow from the program's start time (SRAND below).
+import {FT} from './grid.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm} from './te2rb.js';
-import {stretchBlit,addSat} from './raster.js';
+import {stretchBlit,addSat,addTexels} from './raster.js';
 import {sprite} from './te2rbfx.js';
 const W=512,H=256;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;};
 const f=Math.fround;
-export const START=112.94, FIRST_FRAME=2825, LAST_FRAME=3104;
+export let START=112.94, FIRST_FRAME=2825, LAST_FRAME=3104;
 const mid=()=>{const m=new Float32Array(16);m[0]=m[5]=m[10]=m[15]=1;return m;};
 const sc=a=>[f(xsin(a)),f(xcos(a))];
 const rx=a=>{const [s,c]=sc(f(a)),m=mid();m[5]=c;m[6]=s;m[9]=-s;m[10]=c;return m;};   // 0x3ab20
@@ -27,8 +28,9 @@ export const nextSeed=s=>(Math.imul(s,0x41c64e6d)+0x3039)>>>0;
 // start call (0x21ffe..0x2201f): column by column, tile on when rand() > 0x3fff; returns the grid (8 rows of 9) and the seed after it
 export function startGrid(){ let s=SRAND; const g=Array(72).fill(0); for(let c=0;c<9;c++) for(let r=0;r<8;r++){ s=nextSeed(s); g[r*9+c]=(s>>>16&0x7fff)>0x3fff?1:0; } return [g,s]; }
 export class Part6{
-  constructor(d,fx){
+  constructor(d,fx,sched){
     this.lo=b64(d.lo); this.basis=d.basis; this.rows=d.rows; [this.grid0,this.seed]=startGrid();
+    if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.rows=sched.rows.map(r=>r[2]); }   // the handler acts on every row of the part
     let o=0; const cut=n=>fx.subarray(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).slice().buffer);
     this.flare={w:41,h:43,pitch:41,d:new Uint32Array(cut(41*43*4).slice().buffer)};
@@ -75,12 +77,11 @@ export class Part6{
     this.segment(surf,P(n-1),Tl,P(0),T(1,n-1),I(n-1),I(0),st);
   }
   render(k,surf){
-    const t=k*0.04, pts=this.points(k), lo=this.lo;
+    const t=k*FT, pts=this.points(k), lo=this.lo;
     surf.set(this.bg);   // 0x43590
     const S={w:W,h:H,pitch:W}, F=this.flare;
     for(let i=0;i<1024;i++){   // 0x2fdb0 = 0x2f8e0 with row fn 0x827b2: nearest texel, saturated add
-      stretchBlit(S,F,pts[4*i],pts[4*i+1],pts[4*i+3],pts[4*i+3],(start,u0,v0,du,dv,w,h)=>{
-        let v=v0>>>0; for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*W; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) surf[d]=addSat(surf[d],F.d[sr+(u>>>16)]); } });
+      stretchBlit(S,F,pts[4*i],pts[4*i+1],pts[4*i+3],pts[4*i+3],(start,u0,v0,du,dv,w,h)=>addTexels(surf,W,F,start,u0,v0,du,dv,w,h));
       pts[4*i+2]=lo[0x74+pts[4*i+2]];   // intensity byte from the weight table 0x81074 (stored in the point array)
     }
     this.curve(surf,pts);
@@ -92,7 +93,7 @@ export class Part6{
   // flare i: knot point (cos b*60 + cos g*10, sin b*60 + sin g*10, cos c*60) with c, b, g = a*20pi, a*2pi, a*256pi + phases, a = i/1024;
   // turned by the frame matrix (0x315f0), projected at 178/z around (156, 138); intensity index min(255, trunc(71475712/z^3)); size 20/z
   points(k){
-    const t=k*0.04,dT=t-START;
+    const t=k*FT,dT=t-START;
     const M=mm(mm(rx(f(xsin(dT*-0.192)*0.2)),ry(f(xsin(dT*-0.132)*0.5))),trans(0,0,f(dT*2+117)));   // order checked: the other 3 orders give 1024 points off
     const p0=dT*0.293242,p1=dT*0.32323,p2=dT*0.12323,out=new Float32Array(1024*4);
     for(let i=0;i<1024;i++){

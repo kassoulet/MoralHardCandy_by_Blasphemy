@@ -82,5 +82,24 @@ let EXN = false;   // no table loaded and no logging: skip the hex keys (they we
 export const loadExc = o => { for (const n in EXC) Object.assign(EXC[n], o[n] || {}); EXN = true; };
 export const LOGM = { m: null };
 const w1 = (n, f) => x => { if (!EXN && !LOGM.m) return f(x); const k = hx(x), e = EXC[n][k]; const r = e !== undefined ? e : f(x); if (LOGM.m) LOGM.m.set(n + k, r); return r; };
-export const sin = w1('sin', sinS), cos = w1('cos', cosS), pow2 = w1('pow2', pow2S), log = w1('log', logS);
+// Fast sin and cos with the same results as sinS and cosS: after the same double-double reduction only the first terms of the series are summed in double-double, the
+// small rest in double. eps bounds the error of that; when it could change the rounding of the result (a few arguments in a hundred) the full series decides.
+const S5 = 1 / 120, S7 = -1 / 5040, S9 = 1 / 362880, S11 = -1 / 39916800, S13 = 1 / 6227020800, S15 = -1 / 1307674368000, S17 = 1 / 355687428096000, S19 = -1 / 121645100408832000;
+const C4 = 1 / 24, C6 = -1 / 720, C8 = 1 / 40320, C10 = -1 / 3628800, C12 = 1 / 479001600, C14 = -1 / 87178291200, C16 = 1 / 20922789888000, C18 = -1 / 6402373705728000;
+const NSIXTH0 = INVN[3][0], NSIXTH1 = INVN[3][1];
+const trigF = (x, quarter) => {   // sin(x + quarter * pi/2)
+  reduceS(x); const q = (RK + quarter) & 3, r0 = HL[0], r1 = HL[1]; let eps;
+  ddmul(r0, r1, r0, r1); const q0 = HL[0], q1 = HL[1], q4 = q0 * q0;
+  if (q & 1) {
+    const rest = q4 * (C4 + q0 * (C6 + q0 * (C8 + q0 * (C10 + q0 * (C12 + q0 * (C14 + q0 * (C16 + q0 * C18)))))));
+    ddadd(1, 0, -0.5 * q0, -0.5 * q1); ddadd(HL[0], HL[1], rest, 0); eps = q4 * 3e-17 + 2e-19;
+  } else {
+    const r5 = q4 * r0, rest = r5 * (S5 + q0 * (S7 + q0 * (S9 + q0 * (S11 + q0 * (S13 + q0 * (S15 + q0 * (S17 + q0 * S19)))))));
+    ddmul(q0, q1, r0, r1); ddmul(HL[0], HL[1], NSIXTH0, NSIXTH1); ddadd(r0, r1, HL[0], HL[1]); ddadd(HL[0], HL[1], rest, 0); eps = Math.abs(r5) * 6e-18 + Math.abs(r0) * 1e-19;
+  }
+  const h = HL[0], l = HL[1]; if (h + (l + eps) !== h || h + (l - eps) !== h) return NaN;
+  return q & 2 ? -h : h; };
+const sinF = x => { if (x === 0 || !(Math.abs(x) <= 1e5)) return Math.sin(x); const v = trigF(x, 0); return v === v ? v : sinS(x); };
+const cosF = x => { if (!(Math.abs(x) <= 1e5)) return Math.cos(x); const v = trigF(x, 1); return v === v ? v : cosS(x); };
+export const sin = w1('sin', sinF), cos = w1('cos', cosF), pow2 = w1('pow2', pow2S), log = w1('log', logS);
 export const atan2 = (y, x) => { if (!EXN && !LOGM.m) return atan2S(y, x); const k = hx(y) + hx(x), e = EXC.atan2[k]; const r = e !== undefined ? e : atan2S(y, x); if (LOGM.m) LOGM.m.set('atan2' + k, r); return r; };

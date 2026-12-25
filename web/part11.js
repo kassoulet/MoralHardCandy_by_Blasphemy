@@ -1,9 +1,11 @@
 // Part 11 (part object 10, vtable 0x106d64: init 0x26b50, render 0x26ec0, event 0x27740; frames 4625.., t >= 184.94 s): cigar.3ds, Box01 drawn
 // as flat polygons with anti-aliased wire edges, plus a flare sprite on each of its vertices (object +0x44 of class 0x26970, drawer 0x26940).
 // Frames 4625-4784 exact vs the recompile (tools/portvsrc.mjs RC part11 4625 4784).
+import {FT} from './grid.js';
+import {reached} from './schedule.js';
 import {gradient} from './raster.js';
-import {hermite,viewMatrix,localVertices,mm,xform,faceOf,wire} from './te2rb.js';
-import {flatPoly,addSpan,addSat,stretchBlit} from './raster.js';
+import {hermite,viewMatrix,localVertices,mm,xform,meshFace,wire} from './te2rb.js';
+import {flatPoly,addSpan,addSat,addTexels,stretchBlit,scale3,wrapAdd3} from './raster.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
@@ -26,20 +28,19 @@ let F1C=[[4646,185.84],[4686,187.44],[4726,189.04],[4766,190.64]].map(([k,v])=>[
 // Session 30, the handler 0x27740 read: positions 0x2400/0x2410/0x2420/0x2430 set +0x10 = 1.0, +0x14 = f(time); 0x2409/0x2419/0x2429/0x2439 set
 // +0x18 = 1.0, +0x1c = f(time); on 0x2400, when its counter +0x58 (double, += 1 each time) is 2.0, +0x50 = 70.0 and +0x48 = time: the bluedot grid
 // branch then runs (sprites(), GRID = that time). That happens only on the loop schedule (0x2400 is replayed).
-const firstFrame=t=>{ let k=Math.ceil(t/0.04); while(k>0&&(k-1)*0.04>=t) k--; while(k*0.04<t) k++; return k; };
-export let GRID=Infinity;
+const firstFrame=row=>{ let k=Math.max(0,Math.floor(row[1]/FT)-1); while(!reached(row,k*FT)) k++; return k; };
+export let GRID=Infinity, GRID_FRAME=Infinity;   // time and first picture
 function fromRows(rows){ const a=[],b=[]; let n=0;
-  for(const [pos,time] of rows){ if((pos&0xff0f)===0x2400&&(pos&0xf0)<=0x30) a.push([firstFrame(time),f(time)]); if((pos&0xff0f)===0x2409&&(pos&0xf0)<=0x30) b.push([firstFrame(time),f(time)]);
-    if(pos===0x2400){ if(n===2) GRID=time; n++; } }
+  for(const row of rows){ const [pos,time]=row; if((pos&0xff0f)===0x2400&&(pos&0xf0)<=0x30) a.push([firstFrame(row),f(time)]); if((pos&0xff0f)===0x2409&&(pos&0xf0)<=0x30) b.push([firstFrame(row),f(time)]);
+    if(pos===0x2400){ if(n===2){ GRID=time; GRID_FRAME=firstFrame(row); } n++; } }
   return [a,b]; }
 const at=(L,k)=>{ let v=null; for(const [k0,x] of L) if(k>=k0) v=x; return v; };
 const W=512, H=256;
 // row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
 export function sprite(surf,sp,x,y,o,T){
-  const op=Math.trunc(f(o*256)), A=o>=1||op>=255;
+  const op=Math.trunc(f(o*256)), A=o>=1;
   for(let yy=Math.max(0,y);yy<Math.min(H,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(W,x+sp.w);xx++){
-    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx, d=surf[i], w=A?sa:T[op*256+sa]; let r=0;
-    for(let c=0;c<24;c+=8) r|=((((d>>>c&255)*w>>8)+(A?(s>>>c&255):((s>>>c&255)*op>>8)))&255)<<c; surf[i]=r>>>0; }
+    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx; surf[i]=A?wrapAdd3(scale3(surf[i],sa),s):wrapAdd3(scale3(surf[i],T[op*256+sa]),scale3(s,op)); }
 }
 // face colour table, built by the init with three gradients 0x43880 (part10.js gradient): black over 0..255, black -> (255, 160, 0) over 64..227,
 // (255, 160, 0) -> (255, 220, 10) over 228..255 (equal to the table read from memory in Session 26: 256/256 entries, Session 28)
@@ -57,13 +58,12 @@ export class Part11{
     this.meshes=d.meshes.map(M=>({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),f:new Uint16Array(b64(M.f)),node:nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)),edges:new Uint8Array(b64(M.ff))}));   // wire edges: the 3DS face flags (bits 0-2), as te2rb; the init does not call 0x36690, so no crease masks
   }
   // 0x36810: the te2rb camera code on Camera01, fr = float32(dT*45)
-  view(k){ const fr=f((k*0.04-START)*45), c=this.cam; return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),hermite(c.roll,fr,1)[0]); }
+  view(k){ const fr=f((k*FT-START)*45), c=this.cam; return viewMatrix(hermite(c.pos,fr,3),hermite(c.tgt,fr,3),hermite(c.roll,fr,1)[0]); }
   light(k,o=0){ const N=normCols(this.view(k)), A=rx(0.7), B=rz(f(0.322)); const M=[mm(mm(N,A),B),mm(mm(N,B),A),mm(N,mm(A,B)),mm(mm(A,B),N)][o]; return [M[2],M[6],M[10]]; }
   items(k){ const Ms=this.matrices(k), q=[];
     this.meshes.forEach((m,mi)=>{ const C=xform(m.local,Ms[mi]);
       for(let j=0;j<m.f.length/3;j++){
-        const P=[0,1,2].map(i=>{const a=m.f[3*j+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
-        const r=faceOf(P,false,m.edges[j],DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,mi,j,vs:r.vs,fl:r.fl,back:r.back}); } });
+        const r=meshFace(C,m.f,j,null,false,m.edges[j],DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,mi,j,vs:r.vs,fl:r.fl,back:r.back}); } });
     return q; }   // drawn in face order: the hook sees the items in increasing face index (no depth-bucket order in this part)
   // flares (object +0x44, class 0x26970, method 0x26a40 run by the scene walk): Box01's vertices through the mesh stages, then for every vertex with
   // z > 10 (double 0x102051) an item 0x26940 at its screen point, size f(100/z) (100 = the constructor's argument), drawn by 0x2fdb0 after the faces
@@ -74,31 +74,29 @@ export class Part11{
   lightIdx(k,o=0){ const L=this.light(k,o); return this.meshes.map(m=>{ const R=Float32Array.from(m.node); R[12]=R[13]=R[14]=0; return lightIdx(xform(normals(m.local,m.f),normCols(R)),L); }); }
   // te2rb-style flash (render 0x27186..0x274d0) with fade = clamp(1 - (t - f[+0x14])*f[+0x10], 0, 1) (f[+0x10] = 1): entry i of a 256-entry grey table =
   // trunc(trunc(clamp(((((f(fade)*1.3 + 0.1*A) + 0.1*B) + 0.1*C) + 0.1*D) + 0.1*E)*255) * 0.22) with A..E the te2rb sines; stretched over the surface (0x2fdb0)
-  flash(surf,k){ const t=k*0.04, dT=t-START, x=1-(t-at(F14,k))*1, fade=f(x<=0?0:x>=1?1:x), P=[8.521,9.331,24.5421,28.5621,10.4721].map(c=>dT*c), pal=new Uint32Array(256);
+  flash(surf,k){ const t=k*FT, dT=t-START, x=1-(t-at(F14,k))*1, fade=f(x<=0?0:x>=1?1:x), P=[8.521,9.331,24.5421,28.5621,10.4721].map(c=>dT*c), pal=new Uint32Array(256);
     for(let i=0;i<256;i++){
       const e=[xsin(i*0.075+P[0]),xcos(i*0.213-P[1]),xcos(i*2.178-P[2]),xsin(i*2.805+P[3]),xsin(i*4.23-P[4])].map(v=>0.1*v);
       let v=((((fade*1.3+e[0])+e[1])+e[2])+e[3])+e[4]; v=Math.trunc(v*255); v=v<=0?0:v>=255?255:v; const g=Math.trunc(v*0.22); pal[i]=(g<<16|g<<8|g)>>>0; }
-    stretchBlit({w:W,h:H,pitch:W},{w:1,h:256,pitch:1},256,128,512,1,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
-      for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=v>>>16; let u=u0>>>0,d=start+y*W; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) surf[d]=addSat(surf[d],pal[sr+(u>>>16)]); } }); }
+    stretchBlit({w:W,h:H,pitch:W},{w:1,h:256,pitch:1},256,128,512,1,(start,u0,v0,du,dv,w,h)=>addTexels(surf,W,{d:pal,pitch:1},start,u0,v0,du,dv,w,h)); }
   // 2D layer after the flash: skriver1 tiled along x (y = -28) at opacity clamp(0.5 - cos(dT*0.4)*0.3, 0, 1), from trunc(dT*127) mod w lowered while
   // x + w > 0; belien at (trunc(min(max(0, (dT - 5)*30) + 40, 340)), 100); sortcirk at (0, 0) while f[+0x18] with opacity f(v*0.7), v = f(1 - (t - f[+0x1c])), v > 0
-  sprites(surf,k){ const t=k*0.04, dT=t-START, T=this.T;
+  sprites(surf,k){ const t=k*FT, dT=t-START, T=this.T;
     let o=0.5-xcos(dT*0.4)*0.3; o=f(o<=0?0:o>=1?1:o);
     const sk=this.spr.s24, w=sk.w; let x=Math.trunc(dT*127)%w; while(w+x>0) x-=w;
     for(;x<W;x+=w) sprite(surf,sk,x,-28,o,T);
     let u=(dT+-5)*30; if(!(0<=u)) u=0; u+=40; sprite(surf,this.spr.s28,Math.trunc(u>=340?340:u),100,1,T);
     // bluedot grid (0x275f8), once the handler has set +0x50 = 70 and +0x48 = GRID: y0 = chop(200 - (t - GRID)*70), cell (j, m) for j < 29, m < 5
     // at (x, y) = (60 + 29m, y0 + 29j) when j + m is even, opacity 1 (0x31030: ebx = x, ecx = y)
-    if(t>=GRID&&this.blue){ const y0=Math.trunc(200-(t-GRID)*70); for(let j=0;j<29;j++) for(let m=0;m<5;m++) if(!((j+m)&1)) sprite(surf,this.blue,60+29*m,y0+29*j,1,T); }
+    if(k>=GRID_FRAME&&this.blue){ const y0=Math.trunc(200-(t-GRID)*70); for(let j=0;j<29;j++) for(let m=0;m<5;m++) if(!((j+m)&1)) sprite(surf,this.blue,60+29*m,y0+29*j,1,T); }
     const c=at(F1C,k); if(c!==null){ const v=f(1-(t-c)*1); if(0<v) sprite(surf,this.spr.s30,0,0,f(v*0.7),T); } }
   // one frame k into surf (Uint32Array 512x256): background copy (0x43480), faces in face order (0x3fd20: additive flat fill 0x3fd50 + AA wire edges
   // with ramp 0.1), flares (0x26940 -> 0x2fdb0, nearest texel, saturated add), flash, sprites, 1-pixel black border
   render(k,surf){
     surf.set(this.bg); const S={buf:surf,w:W,h:H,pitch:W}, LI=this.lightIdx(k)[0];
-    for(const it of this.items(k)){ flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),addSpan(this.table[LI[it.j]])); wire(it.vs,this.ramp,surf); }
+    for(const it of this.items(k)){ flatPoly(S,it.vs,addSpan(this.table[LI[it.j]])); wire(it.vs,this.ramp,surf); }
     const F=this.flare, fl=this.flares(k);
-    for(let i=0;i<fl.length;i+=3) stretchBlit({w:W,h:H,pitch:W},F,fl[i],fl[i+1],fl[i+2],fl[i+2],(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
-      for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*W; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) surf[d]=addSat(surf[d],F.d[sr+(u>>>16)]); } });
+    for(let i=0;i<fl.length;i+=3) stretchBlit({w:W,h:H,pitch:W},F,fl[i],fl[i+1],fl[i+2],fl[i+2],(start,u0,v0,du,dv,w,h)=>addTexels(surf,W,F,start,u0,v0,du,dv,w,h));
     this.flash(surf,k); this.sprites(surf,k);
     for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;
     return surf; }

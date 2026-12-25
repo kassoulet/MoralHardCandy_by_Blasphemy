@@ -1,7 +1,7 @@
 // te2rb (part 2) compositing after the 0x36250 pass, port of 0x29da0 (non-flash branch): background frame sprite 0x31030 (row fn A 0x82e05),
 // palette filter 0x43990 + 8bpp additive blit 0x30e30 (row fn 0x83155) of the 218x218 halo, two scan-bar sprites tiled with 0x31030 (row fn B 0x82f07, table T) into a
 // 431-px-wide view of the surface (x offset 40). Surface = Uint32Array 512x256, byte order B,G,R,X (little-endian 0xXXRRGGBB).
-import {stretchBlit,addSat} from './raster.js';
+import {stretchBlit,addSat,addTexels,scale3,wrapAdd3} from './raster.js';
 const f=Math.fround, W=512, H=256, START=26.5;
 // music events of part 2 (handler 0x2a410, args = the double at part+0x34): 0x500 sets part+0x24 (halo factor 0.67) and starts a flash, 0x600 clears +0x24 and starts a flash.
 // Times are the raw arg doubles captured from the emulator (float32-precision values), re/probe_events.py.
@@ -9,7 +9,7 @@ const dbl=(lo,hi)=>new Float64Array(new Uint32Array([lo,hi]).buffer)[0];
 // [row time (fires when the music position reaches it; 1e-6 slack for the harness' accumulated frame clock), code, flash start = the arg double]
 export let EVENTS=[[30.4,0x500,dbl(0x60000000,0x403e6666)],[35.2,0x600,dbl(0xa0000000,0x40419999)]];
 // another music schedule (schedule.js partSchedule, Session 30): the same two positions at their times there; the arg = the row time through a float32 (as the two above)
-export function useSchedule(sched){ EVENTS=sched.rows.filter(([pos])=>pos===0x500||pos===0x600).map(([pos,time])=>[time,pos,Math.fround(time)]); }
+export function useSchedule(sched){ EVENTS=sched.rows.filter(([pos])=>pos===0x500||pos===0x600).map(([pos,time,played])=>[played,pos,Math.fround(time)]); }
 export function state(t,slack=1e-6){let pal24=0,start=-1;for(const [et,c,a] of EVENTS) if(t>=et-slack){start=a;pal24=c===0x500?1:0;} return {pal24,start};}
 export function parseFx(b){   // b: inflated bytes of te2rb_fx.bin
   let o=0; const cut=n=>b.subarray(o,o+=n);
@@ -18,14 +18,14 @@ export function parseFx(b){   // b: inflated bytes of te2rb_fx.bin
   return {kasser,dna,img,pal,T};
 }
 // row fn A: dst = ((dst*sa)>>8) + src, bytewise wrap, alpha byte cleared (0x82e05)
-const rowA=(d,s)=>{const a=s>>>24; let r=0; for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*a>>8)+(s>>>k&255))&255)<<k; return r>>>0;};
+const rowA=(d,s)=>wrapAdd3(scale3(d,s>>>24),s);
 // row fn B: dst = ((dst*T[op][sa])>>8) + ((src*op)>>8) (0x82f07)
-const rowB=(d,s,op,T)=>{const w=T[op*256+(s>>>24)]; let r=0; for(let k=0;k<24;k+=8) r|=((((d>>>k&255)*w>>8)+((s>>>k&255)*op>>8))&255)<<k; return r>>>0;};
+const rowB=(d,s,op,T)=>wrapAdd3(scale3(d,T[op*256+(s>>>24)]),scale3(s,op));
 const TRANSP=0xff000000;
 // 0x31030: sprite at (x,y) into the view (vx,vw) x full height, opacity o (float32)
 export function sprite(surf,sp,x,y,o,vx,vw,T){
   const op=Math.trunc(f(o*256));   // op==0 is still drawn (row fn B with T[0][sa] = 255 darkens by 1)
-  const A=o>=1||op>=255;
+  const A=o>=1;
   const x0=Math.max(0,x),x1=Math.min(vw,x+sp.w),y0=Math.max(0,y),y1=Math.min(H,y+sp.h);
   for(let yy=y0;yy<y1;yy++) for(let xx=x0;xx<x1;xx++){
     const s=sp.d[(yy-y)*sp.w+xx-x]; if(s===TRANSP) continue;
@@ -36,18 +36,15 @@ export function sprite(surf,sp,x,y,o,vx,vw,T){
 const filterPal=(pal,fac)=>{const o=new Uint8Array(pal); fac=f(fac); for(let i=0;i<256;i++) for(let c=0;c<3;c++) o[4*i+c]=Math.min(255,Math.trunc(f(pal[4*i+c]*fac))); return o;};
 // 0x83155: dst = paddusb(dst, pal[idx]) for the 218x218 image at (147,19)
 function halo(surf,fx,pal){
-  for(let y=0;y<218;y++) for(let x=0;x<218;x++){
-    const p=fx.img[y*218+x], i=(y+19)*W+x+147, d=surf[i]; let r=0;
-    for(let k=0;k<32;k+=8) r|=Math.min(255,(d>>>k&255)+pal[4*p+(k>>3)])<<k;
-    surf[i]=r>>>0;
-  }
+  const P=new Uint32Array(pal.slice().buffer);
+  for(let y=0;y<218;y++) for(let x=0;x<218;x++){ const i=(y+19)*W+x+147; surf[i]=addSat(surf[i],P[fx.img[y*218+x]]); }
 }
 // bars (0x29f5b..0x2a3d0): t' = t - start
 function bars(surf,tp,fx){
   let a=f(tp*0.041); if(a>=1) a=1;
   const o=f(a*0.6);
   for(const [dir,y] of [[-36,22],[36,217]]){
-    const off=Math.trunc(f(tp*dir)), w=fx.dna.w; let rem=off%w; while(w+rem>0) rem-=w;
+    const off=Math.trunc(tp*dir), w=fx.dna.w; let rem=off%w; while(w+rem>0) rem-=w;
     for(let x=rem;x<431;x+=w) sprite(surf,fx.dna,x,y,o,40,431,fx.T);
   }
 }
@@ -62,11 +59,7 @@ export function flash(surf,tp,fade){
     v=Math.trunc(v*255); v=v<=0?0:v>=255?255:v; const g=Math.trunc(v*0.22); pal[i]=(g<<16|g<<8|g)>>>0;
   }
   // 0x827b2: for each destination pixel, add the source texel at (u>>16, v>>16), 16.16 steps (du, dv)
-  stretchBlit(SURFV,PALV,256,128,512,1,(start,u0,v0,du,dv,w,h)=>{
-    let v=v0>>>0;
-    for(let y=0;y<h;y++,v=(v+dv)>>>0){ const srow=(v>>>16)*PALV.pitch; let u=u0>>>0, d=start+y*W;
-      for(let x=0;x<w;x++,d++,u=(u+du)>>>0) surf[d]=addSat(surf[d],pal[srow+(u>>>16)]); }
-  });
+  stretchBlit(SURFV,PALV,256,128,512,1,(start,u0,v0,du,dv,w,h)=>addTexels(surf,W,{d:pal,pitch:1},start,u0,v0,du,dv,w,h));
 }
 // state: {pal24: part+0x24 flag (selects the filter factor), } ; frame must already hold the 0x36250 output
 export function compose(surf,t,fx,st={}){

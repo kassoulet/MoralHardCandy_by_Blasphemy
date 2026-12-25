@@ -5,7 +5,7 @@
 const enc = a => Array.from(a, x => Number.isFinite(x) ? x : String(x));   // JSON-safe (NaN/Infinity as strings, -0 is lost but never matters for dead/low slots)
 export const FW = 512, FH = 256;
 const LOOP = 0x1dca7, SENT = 0x1dcb1, TIME = 0x10c7e8, PAUSE = 0x10c7f0;
-export function createCore(R, G, rows) {
+export function createCore(R, G, rows, FT = 0.04) {   // FT: seconds between pictures (0.04 = the reference grid)
   const SUSP = { susp: true };
   let baseJ, baseBin, K = 0, fed = 0, first = true, surf = [0, 0, 0, 0], onFrame = null;
   const rd32 = R.rd32, wr32 = R.wr32;
@@ -48,9 +48,9 @@ export function createCore(R, G, rows) {
         for (let i = 0; i < n; i++, o += 4096) m.set(raw.subarray(o, o + 4096), dv.getUint32(4 + i * 4, true) * 4096); }
       core.setState(st);
     },
-    // render frame K (t = K*0.04), then K++
+    // render frame K (t = K*FT), then K++
     step() {
-      const t = K * 0.04; feed(t);
+      const t = K * FT; feed(t);
       R.dv.setFloat64(TIME, t, true); R.m8[PAUSE] = 1;
       first = true; try { G.FN[LOOP](); throw new Error('main loop returned'); } catch (e) { if (e !== SUSP) throw e; }
       if (onFrame) onFrame(K); K++;

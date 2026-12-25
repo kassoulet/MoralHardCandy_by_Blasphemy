@@ -1,9 +1,11 @@
 // Part 5 (frames 2310-2823, 92.4-112.92 s): boxpipe2.3ds, a box pipe (Box05, 2688 vertices, 4200 faces) deformed by three sine waves,
 // flat faces lit per frame (halve + add the material colour of the light index), over havn2.png, takeaway.png on top.
 // Port of the part's frame function 0x1ebc0 and its music-event handler 0x1f0e0 (x87 at 53 bits, CW 0x127f: doubles, float32 at the original's stores).
+import {FT} from './grid.js';
+import {reached} from './schedule.js';
 import {gradient} from './raster.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {mm,xform,faceOf,localVertices} from './te2rb.js';
+import {mm,xform,meshFace,localVertices} from './te2rb.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {flatPoly,halfAddSpan} from './raster.js';
@@ -46,12 +48,12 @@ export class Part5{
     this.logo={w:107,h:16,d:sd};
   }
   state(k){   // events with row time <= t applied before the call at t = k*0.04 (no other state carried between frames)
-    const t=k*0.04,s={f24:f(START),f28:0,f2c:0,fl30:0,f34:0};
-    for(const [c,et] of this.ev) if(et<=t) applyEvent(s,c,et);
+    const t=k*FT,s={f24:f(START),f28:0,f2c:0,fl30:0,f34:0};
+    for(const row of this.ev) if(reached(row,t)) applyEvent(s,row[0],row[1]);
     return s;
   }
   frame(k){
-    const t=k*0.04,s=this.state(k),dT=t-START,tt=f(dT);
+    const t=k*FT,s=this.state(k),dT=t-START,tt=f(dT);
     const A=(dT*34)%14, q=(t-s.f24)*s.f2c;
     const zoff=f(-A), amp=f(xsin(dT)*0.2+(0.5+(pow05(q)*s.f28)*0.3)), inv=f(1-amp);
     const n=this.src.length/3,V=new Float32Array(n*3),src=this.src;
@@ -74,8 +76,7 @@ export class Part5{
     // light 0x347e0: face normals (0x34150) turned by normCols of the object's node rotation (nworld), dotted with L
     const I=lightIdx(xform(normals(fr.V,F),this.nworld),fr.L), C=xform(fr.V,mm(this.world,mm(fr.cam,PROJ)));
     for(let i=0;i<F.length/3;i++){
-      const P=[0,1,2].map(j=>{const a=F[3*i+j];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
-      const r=faceOf(P,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});
+      const r=meshFace(C,F,i,null,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});
     }
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n);
     return q;
@@ -83,7 +84,7 @@ export class Part5{
   render(k,surf){
     surf.set(this.bg);   // 0x43590
     const S={buf:surf,w:W,h:H,pitch:W};
-    for(const e of this.faces(k)) flatPoly(S,e.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.mat[e.li]));
+    for(const e of this.faces(k)) flatPoly(S,e.vs,halfAddSpan(this.mat[e.li]));
     sprite(surf,this.logo,256-(this.logo.w>>1),128-(this.logo.h>>1),1,0,W,null);   // 0x31030, opacity 1
     for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // 1-px border cleared after the render
     return surf;

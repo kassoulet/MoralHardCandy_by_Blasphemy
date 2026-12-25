@@ -1,9 +1,11 @@
 // Part 14 (part object 13, vtable 0x106cd4: init 0x24100, start 0x24500, render 0x24530; frames 5625-6368, t >= 224.94 s): scrollbg, checkers,
 // blogo1, boxphere.3ds.
-import {stretchBlit} from './raster.js';
+import {FT} from './grid.js';
+import {reached} from './schedule.js';
+import {stretchBlit,scale3,wrapAdd3} from './raster.js';
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {xform,faceOf,localVertices} from './te2rb.js';
+import {xform,meshFace,localVertices} from './te2rb.js';
 import {flatPoly,halfAddSpan} from './raster.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
@@ -16,10 +18,9 @@ let ROWS14=[[0x2e00,234.74]];   // the handler only acts on position 0x2e00 (mus
 // 0x31030: row fn A (opacity 1): dst = ((dst*sa)>>8) + src per byte (wrapping); row fn B (0x82f07): dst = ((dst*T[op][sa])>>8) + ((src*op)>>8)
 export function sprite(surf,sp,x,y,o,T){
   if(!(o>0)) return;   // o <= 0 draws nothing (re/NOTES.md, part 1)
-  const op=Math.trunc(f(o*256)), A=o>=1||op>=255;
+  const op=Math.trunc(f(o*256)), A=o>=1;
   for(let yy=Math.max(0,y);yy<Math.min(H,y+sp.h);yy++) for(let xx=Math.max(0,x);xx<Math.min(W,x+sp.w);xx++){
-    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx, d=surf[i], w=A?sa:T[op*256+sa]; let r=0;
-    for(let c=0;c<24;c+=8) r|=((((d>>>c&255)*w>>8)+(A?(s>>>c&255):((s>>>c&255)*op>>8)))&255)<<c; surf[i]=r>>>0; }
+    const j=(yy-y)*sp.w+xx-x; if(!sp.m[j]) continue; const s=sp.d[j], sa=s>>>24, i=yy*W+xx; surf[i]=A?wrapAdd3(scale3(surf[i],sa),s):wrapAdd3(scale3(surf[i],T[op*256+sa]),scale3(s,op)); }
 }
 // tiling start of the render's scroll loops: y = off % period (C remainder), lowered by the period while h + y > 0
 const startY=(off,h,period)=>{ let y=off%period; while(h+y>0) y-=period; return y; };
@@ -73,33 +74,32 @@ export class Part14{
     this.rest=localVertices(new Float32Array(b64(M.v)),M.m.map(f),M.pivot.map(f)); this.nrm=vertexNormals(this.rest,this.faces);
     const R=Float32Array.from(this.node); R[12]=R[13]=R[14]=0; this.restN=xform(normals(this.rest,this.faces),normCols(R)); }
   // render time in frames: T = (t - start)*25 (double, object +8 = 224.94)
-  T(k){ return (k*0.04-START)*25; }
+  T(k){ return (k*FT-START)*25; }
   // camera (0x24e1c..0x24f21): view = rz(f(T*0.01)) * ry(f(sin(T*0.0081)*0.6)) * rx(f(cos(T*0.0061)*0.6)) * T(0, 0, T*0.1 + 250)
   // (order fitted: the only one of the 24 giving the hooked matrix on 744/744 frames)
   view(k){ const T=this.T(k); return mm(mm(mm(rz(T*0.01),ry(xsin(T*0.0081)*0.6)),rx(xcos(T*0.0061)*0.6)),trans(0,0,T*0.1+250)); }
   // 3D pass items (0x36250): the bent Box01, back faces kept and flagged, by depth bucket, last queued first in a bucket (as part 12)
   items(k,V){ const M=mm(this.node,mm(this.view(k),PROJ)), C=xform(V,M), Fc=this.faces, q=[];
-    for(let j=0;j<Fc.length/3;j++){ const P=[0,1,2].map(i=>{const a=Fc[3*j+i];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
-      const r=faceOf(P,false,0,DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,j,vs:r.vs,back:r.back}); }
+    for(let j=0;j<Fc.length/3;j++){ const r=meshFace(C,Fc,j,null,false,0,DEPTHK,true); if(r&&r.idx>=0&&r.idx<4096) q.push({idx:r.idx,n:q.length,j,vs:r.vs,back:r.back}); }
     q.sort((a,b)=>a.idx-b.idx||b.n-a.n); return q; }
   // light index: face normals of the REST mesh (the bend does not update them: the normals of the bent mesh give 2146/2321 indices off at 5625,
   // the rest ones 0), turned by normCols(node rotation); light = third column of normCols(view)
   lightIdx(k){ const N=normCols(this.view(k)), L=[N[2],N[6],N[10]]; return lightIdx(this.restN,L); }
   draw3d(k,surf){ const V=deform(this.rest,this.nrm,bones(this.T(k)),new Float32Array(this.nrm.length)), LI=this.lightIdx(k,V), S={buf:surf,w:W,h:H,pitch:W};
-    for(const it of this.items(k,V)) flatPoly(S,it.vs.map(v=>({x:v.sx,y:v.sy})),halfAddSpan(this.table[LI[it.j]]),it.back); }
+    for(const it of this.items(k,V)) flatPoly(S,it.vs,halfAddSpan(this.table[LI[it.j]]),it.back); }
   // fade state (object +0x10 start, +0x18 rate, doubles): the start call 0x24500 clears the rate; the event handler 0x254c0 on music position 0x2e00
   // sets +0x10 = that row's time (234.74 s, re/golden/rows.json) and +0x18 = 1/18 (double 0x3fac71c71c71c71c); events up to t are applied before the render
-  fadeState(k){ let st=[START,0]; for(const [pos,time] of ROWS14){ if(time>k*0.04) break; if(pos===0x2e00) st=[time,1/18]; } return st; }
+  fadeState(k){ let st=[START,0]; for(const row of ROWS14){ if(!reached(row,k*FT)) break; const [pos,time]=row; if(pos===0x2e00) st=[time,1/18]; } return st; }
   // logo (0x25008..0x250e3): blogo1 centred ((512 - w)/2, (256 - h)/2) at opacity f(clamp((T - 50)*0.012, 0, 1)) (0x31030)
   logo(k,surf){ let a=(this.T(k)+-50)*0.012; a=0>=a?0:(1<=a?1:a); const L=this.logo_; sprite(surf,L,Math.trunc((W-L.w)/2),Math.trunc((H-L.h)/2),f(a),this.T_); }
   // fade (0x250e8..0x2544f) while the rate > 0: F = clamp(1 - (t - start)*rate, 0, 1), g = f(F*2); for i < 512
   // v = trunc((((((g - 0.5) + 0.1 sin(i*0.125 + T*0.1021)) + 0.1 cos(i*0.071 + T*0.0921)) + 0.1 cos(i*0.363 - T*0.1221)) + 0.1 sin(i*0.33 + T*0.1421))
   // + 0.1 sin(i*0.705 - T*0.0521))*255) clamped to 0..255, entry = v << 24 (alpha only); a 512x256 view of that row (pitch 0) blitted by 0x30bb0 (row fn [0x1078d4] = 0x82e05: dst*alpha >> 8 + src, src = 0)
-  fade(k,surf){ const [T0,rate]=this.fadeState(k); if(!(rate>0)) return; const t=k*0.04, T=this.T(k);
+  fade(k,surf){ const [T0,rate]=this.fadeState(k); if(!(rate>0)) return; const t=k*FT, T=this.T(k);
     let F=1-(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const g=f(F*2)+-0.5, A=T*0.1021, B=T*0.0921, C=T*0.1221, D=T*0.1421, E=T*0.0521, row=new Uint32Array(512);
     for(let i=0;i<512;i++){ const s1=xsin(i*0.125+A)*0.1, c2=xcos(i*0.071+B)*0.1, c3=xcos(i*0.363-C)*0.1, s4=xsin(i*0.33+D)*0.1, s5=xsin(i*0.705-E)*0.1;
       let v=Math.trunc(((((g+s1)+c2)+c3)+s4+s5)*255); v=v<=0?0:(v>=255?255:v); row[i]=(v<<24)>>>0; }
-    for(let y=0;y<H;y++){ const o=y*W; for(let x=0;x<W;x++){ const a=row[x]>>>24, d=surf[o+x]; let r=0; for(let c=0;c<24;c+=8) r|=(((d>>>c&255)*a>>8)&255)<<c; surf[o+x]=r>>>0; } } }
+    for(let y=0;y<H;y++){ const o=y*W; for(let x=0;x<W;x++){ const a=row[x]>>>24, d=surf[o+x]; surf[o+x]=scale3(d,a); } } }
   render(k,surf){ this.background(k,surf); this.draw3d(k,surf); this.logo(k,surf); this.fade(k,surf);
     for(let x=0;x<W;x++)surf[x]=surf[(H-1)*W+x]=0; for(let y=0;y<H;y++)surf[y*W]=surf[y*W+W-1]=0;   // 1-pixel black border (as parts 12-13)
     return surf; }

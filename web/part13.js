@@ -2,9 +2,11 @@
 // snefnug1-4: a sphere of flares (20 rings) waving, drawn at half resolution with a zoom feedback and upscaled, ring curves, snowflakes, a flash.
 // In the player since Session 28: 320/320 frames exact vs the recompile (tools/portvsrc.mjs RC part13 5305 5624). Images and tables are read from
 // the original's memory (re/p13_export.py); the event handler 0x20ed0 is transcribed (handlerState) and replayed on the music rows.
+import {FT} from './grid.js';
+import {reached} from './schedule.js';
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {stretchBlit,addSat} from './raster.js';
+import {stretchBlit,addSat,addTexels} from './raster.js';
 import {Part6,startGrid,nextSeed} from './part6.js';
 import {blit} from './part7.js';
 const f=Math.fround;
@@ -23,7 +25,7 @@ let P13_START=212.14000000000001;
 let ROWS13=[[0x2920,213.74],[0x2a00,215.34],[0x2a10,216.94],[0x2a20,218.54],[0x2b00,220.14],[0x2b10,221.74],[0x2b20,223.34],[0x2b2f,224.84]];
 function handlerState(rows,t){
   const v={f28:1,f2c:f(P13_START),f30:0,f34:0,f38:f(P13_START),f3c:0,kick:[0,0,0],T10:P13_START,R18:0};
-  for(const [pos,time] of rows){ if(time>t) break;
+  for(const row of rows){ if(!reached(row,t)) break; const [pos,time]=row;
     if(pos===0x2b00){ v.R18=0.012; v.T10=time+-6; }
     if(pos===0x2b2f){ v.R18=1.5; v.T10=time+-0.1; }
     if((pos&0xff)===0x20){ v.f30=f(0.9); v.f34=4; v.f2c=f(time); }
@@ -41,7 +43,7 @@ export function snowflakes(k){
   let s=SEED>>>0; const rnd=()=>{s=(Math.imul(s,0x41c64e6d)+0x3039)>>>0;return (s>>>16)&0x7fff;}, fl=[];
   for(let i=0;i<70;i++){ const sp=rnd()%4, a=rnd()%200, b=rnd()%100, h=SNOW_H[sp], y0=rnd()%(h+256)-h; fl.push({T:P13_START,sp,x:b+a-100,y0,v:f(rnd()%140+20)}); }
   let out=[];
-  for(let kk=FIRST_FRAME;kk<=k;kk++){ const t=kk*0.04; out=[];
+  for(let kk=FIRST_FRAME;kk<=k;kk++){ const t=kk*FT; out=[];
     for(const q of fl){ const y=Math.trunc((t-q.T)*q.v+q.y0);
       if(y>256){ q.T=t; q.sp=rnd()%4; const a=rnd()%200, b=rnd()%100; q.x=b+a-100; q.y0=-SNOW_H[q.sp]-rnd()%24; q.v=f(rnd()%140+20); }
       else out.push([q.sp,q.x,y]); } }
@@ -57,11 +59,11 @@ export class Part13{
     const [fw,fh]=d.flare, [ow,oh]=d.orange; this.flare={w:fw,h:fh,pitch:fw,d:u32(fw*fh)}; this.pal=u32(256);
     const sp=d.snow.map(([w,h])=>({w,h,d:u32(w*h)})); this.ix=cut(ow*oh); for(const q of sp) q.m=cut(q.w*q.h); this.snow=sp;
     this.view=new Uint32Array(256*128); }
-  state(k){ const v=handlerState(this.rows,k*0.04); return [v.f28,v.f2c,v.f30,v.f34,v.f38,v.f3c,...v.kick]; }
+  state(k){ const v=handlerState(this.rows,k*FT); return [v.f28,v.f2c,v.f30,v.f34,v.f38,v.f3c,...v.kick]; }
   // render 0x20294..0x2044c: S = f(0.5^((t - f2c)*f34) * f30 + f28) (global 0x1077c4), kick = 0.5^((t - f38)*f3c) * (f40, f44, f48);
   // M = ry(dT*-0.821) * ry(f(sin(dT*-0.132))) * T(kick) * T(0, 0, dT*3 + 182) (order fitted: rotations about one axis and translations commute
   // up to float rounding; 7 of the 24 orders give the original's floats on every point)
-  frame(k){ const t=k*0.04, dT=t-START, [f28,f2c,f30,f34,f38,f3c,f40,f44,f48]=this.state(k);
+  frame(k){ const t=k*FT, dT=t-START, [f28,f2c,f30,f34,f38,f3c,f40,f44,f48]=this.state(k);
     const S=f(Math.pow(0.5,(t-f2c)*f34)*f30+f28), r=Math.pow(0.5,(t-f38)*f3c);
     const M=mm(mm(mm(ry(dT*-0.821),ry(xsin(dT*-0.132))),trans(r*f40,r*f44,r*f48)),trans(0,0,dT*3+182));
     return {dT,S,f28,M}; }
@@ -109,8 +111,7 @@ export class Part13{
   // the flares into the cleared 256x128 view (0x2fdb0 with flarec: nearest-texel stretch, saturated add, as part 11's flares)
   drawFlares(k,view,F){ this.drawFlaresItems(this.flares(k),view,F); }
   drawFlaresItems(items,view,F){ const VW=256,VH=128;
-    for(const p of items) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>{ let v=v0>>>0;
-      for(let y=0;y<h;y++,v=(v+dv)>>>0){ const sr=(v>>>16)*F.pitch; let u=u0>>>0,d=start+y*VW; for(let x=0;x<w;x++,d++,u=(u+du)>>>0) view[d]=addSat(view[d],F.d[sr+(u>>>16)]); } }); }
+    for(const p of items) stretchBlit({w:VW,h:VH,pitch:VW},F,p.x,p.y,p.s,p.s,(start,u0,v0,du,dv,w,h)=>addTexels(view,VW,F,start,u0,v0,du,dv,w,h)); }
   // per-ring point lists of the flare loop (0x207cb..0x20845: x, y of each flare and the byte lo[0x74 + min(255, trunc(C/f(z^3)))]),
   // doubled (0x208fc: f(x*2), f(y*2)) for the curve 0x2d1a0 (part 6's closed cardinal curve), one call per ring
   rings(items){ const lo=this.curveCtx.lo, R=[];
@@ -121,7 +122,7 @@ export class Part13{
   // v = trunc(((((g - 0.5) + 0.1 sin(i*0.075 + dT*8.521)) + 0.1 cos(i*0.213 - dT*9.331)) + 0.1 cos(i*2.178 - dT*24.5421) + 0.1 sin(i*2.805 + dT*28.5621)
   // + 0.1 sin(i*4.23 - dT*10.4721))*255) clamped to 0..255, entry = (v, trunc(v*0.9), trunc(v*0.6)) as R, G, B; a 512x256 view of that one row
   // (pitch 0) is blitted (0x30cb0) onto a view of the even screen rows (half height, double pitch) and then onto the whole screen: row fn [0x1078dc] = 0x8306f, saturated add
-  flash(k,surf){ const t=k*0.04, h=handlerState(this.rows,t), T0=h.T10, rate=h.R18; if(!(rate>0)) return;
+  flash(k,surf){ const t=k*FT, h=handlerState(this.rows,t), T0=h.T10, rate=h.R18; if(!(rate>0)) return;
     let F=(t-T0)*rate; F=0>=F?0:(1<=F?1:F); const dT=t-P13_START, g=f(F*2)+-0.5;
     const A=dT*8.521, B=dT*9.331, C=dT*24.5421, D=dT*28.5621, E=dT*10.4721, row=new Uint32Array(512);
     for(let i=0;i<512;i++){ const s1=xsin(i*0.075+A)*0.1, c2=xcos(i*0.213-B)*0.1, c3=xcos(i*2.178-C)*0.1, s4=xsin(i*2.805+D)*0.1, s5=xsin(i*4.23-E)*0.1;
@@ -138,7 +139,7 @@ export class Part13{
     for(let x=0;x<512;x++)surf[x]=surf[255*512+x]=0; for(let y=0;y<256;y++)surf[y*512]=surf[y*512+511]=0;   // 1-pixel black border (as part 12)
     return surf; }
   // 0x30e30 at (0, 0) (row fn 0x83155, as part 8): orange.png as an 8-bit image + palette, dst = paddusb(dst, pal[index]) on all 4 bytes
-  orange(surf,ix,pal){ for(let i=0;i<surf.length;i++){ const p=pal[ix[i]], d=surf[i]; let r=0; for(let q=0;q<32;q+=8) r|=Math.min(255,(d>>>q&255)+(p>>>q&255))<<q; surf[i]=r>>>0; } }
+  orange(surf,ix,pal){ for(let i=0;i<surf.length;i++){ const p=pal[ix[i]], d=surf[i]; surf[i]=addSat(d,p); } }
   // 0x1fe40: 2x upscale of the 256x128 view into the 512x256 screen: each source row expanded (pixel, then the average
   // ((a & 0xfefefe) + (b & 0xfefefe)) >> 1 with its right neighbour; the last two pixels = the last source pixel), the rows in between =
   // ((above >> 1) & 0x7f7f7f7f) + ((below >> 1) & 0x7f7f7f7f), the last row a copy of the one above it
