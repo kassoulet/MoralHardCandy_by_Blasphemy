@@ -3,7 +3,8 @@
 // COLD=n (te2rb): every frame is rendered after a seek, i.e. from a black surface with n warm-up frames first (what the player does after a seek)
 import fs from 'fs'; import zlib from 'zlib';
 const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
-const rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k).padStart(5, '0')}.bgrx.z`))).buffer);
+// SHIFT=n: frame k of the port is compared with frame k+n of RCDIR (parts that the player draws at loop-free frame K - shift, web/assets/parts.json)
+const SHIFT = +(process.env.SHIFT || 0), rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k + SHIFT).padStart(5, '0')}.bgrx.z`))).buffer);
 const surf = new Uint32Array(512 * 256); let render;
 // SCHED=i: run the part on the schedule of web/assets/parts.json entry i + web/assets/rows.json (the loop schedule; frames K0..K1 of RCDIR = a loop-schedule recompile run)
 const sched = process.env.SCHED ? (await import('../web/schedule.js')).partSchedule(JSON.parse(fs.readFileSync('web/assets/rows.json')).rows, JSON.parse(fs.readFileSync('web/assets/parts.json')).parts, +process.env.SCHED) : undefined;

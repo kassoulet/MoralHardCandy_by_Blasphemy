@@ -4,7 +4,10 @@ Schedule (the recompile's core.mjs does exactly the same): start from the boot s
 for frame k = 0,1,..: t = k*0.04 (25 fps), feed the music rows with time <= t into the MIDAS event ring and run 0x1d800 (harness.py's feed(), chunks of 128),
 write t to the demo clock [0x10c7e8] with the pause flag [0x10c7f0] set, run one main-loop iteration (0x1dca7 -> 0x1dca7), the wait loop 0x1d490 being
 released by bumping [0x10c7f8]. Output OUT/frames.zl = records u32 len + zlib(512x256x4 surface bytes, B G R X) and OUT/ev.jsonl ([k, t, part index, surface buf]).
-env CKOUT=dir:K1,K2,.. (full checkpoints after frame K), CKIN=file (resume after that frame), K1=last frame.  Run with ~/venv/bin/python (unicorn), not -I."""
+env CKOUT=dir:K1,K2,.. (full checkpoints after frame K), CKIN=file (resume after that frame), K1=last frame.
+ROWS=file: another music schedule (default golden/rows.json; golden/rows_loops.json = the loop schedule the player follows). REFRC=dir: compare each frame with
+dir/k<k>.bgrx.z (tools/rcframes.mjs) and keep only OUT/ev.jsonl + OUT/bad_<k>.bgrx.z of the differing ones. ENDJS=prefix (re/rc/loopstates.mjs): after the last frame
+compare the whole guest memory and the CPU registers with that recompile state. The segments are driven by re/goldloop.py.  Run with ~/venv/bin/python (unicorn), not -I."""
 import sys,os,pickle,zlib,struct,time,json
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('MHC_MEM',os.path.expanduser('~/tmp/claude/mhc-agent/boot.raw'))   # any image with the GDT at 0x1bf10 (boot.mem inflated); overwritten below
@@ -26,7 +29,7 @@ if 'fpu' in st and not os.environ.get('NOFPU'):   # x87 state at the main loop o
     for rr,v in zip(FPR,f['fp']): E.mu.reg_write(rr,v)
     E.mu.reg_write(UC_X86_REG_FPSW,f['sw'])
 LOOP=0x1dca7; TIME=0x10c7e8; PAUSE=0x10c7f0; SENT=0x1dcb1
-ROWS=json.load(open(HERE+'/golden/rows.json'))['rows']
+ROWS=json.load(open(os.environ.get('ROWS',HERE+'/golden/rows.json')))['rows']
 def u32(a): return struct.unpack('<I',bytes(E.mu.mem_read(a,4)))[0]
 S={'fed':0,'mode':'loop','skip':0,'k':0,'surf':None}
 def at_loop(uc,a,sz,_):
@@ -90,7 +93,8 @@ if os.environ.get('IND'):   # IND=file: collect the targets of indirect calls (b
 STEP=float(os.environ.get('STEP','0.04'))
 CKO=os.environ.get('CKOUT'); CKD,CKK=(CKO.split(':')[0],{int(x) for x in CKO.split(':')[1].split(',')}) if CKO else (None,set())
 mode='ab' if os.environ.get('CKIN') else 'wb'
-fb=open(OUT+'/frames.zl',mode); evf=open(OUT+'/ev.jsonl',mode[0]); t0=time.time()
+REFRC=os.environ.get('REFRC'); same=0; differ=[]
+fb=None if REFRC else open(OUT+'/frames.zl',mode); evf=open(OUT+'/ev.jsonl',mode[0]); t0=time.time()
 while S['k']<NF:
     k=S['k']; t=k*STEP
     feed(t)
@@ -100,9 +104,20 @@ while S['k']<NF:
     except UcError as e: print('ERR',e,hex(E.ireg('EIP')),'at frame',k,flush=True); break
     if E.ireg('EIP')!=LOOP: print('not at loop',hex(E.ireg('EIP')),'frame',k,flush=True); break
     w,h,p,buf=S['surf']; raw=b''.join(bytes(E.mu.mem_read(buf+y*p,w*4)) for y in range(h))
-    z=zlib.compress(raw,6); fb.write(struct.pack('<I',len(z))+z); fb.flush()
+    if REFRC:
+        if raw==zlib.decompress(open('%s/k%05d.bgrx.z'%(REFRC,k),'rb').read()): same+=1
+        else: differ.append(k); open('%s/bad_%05d.bgrx.z'%(OUT,k),'wb').write(zlib.compress(raw,1))
+    else: z=zlib.compress(raw,6); fb.write(struct.pack('<I',len(z))+z); fb.flush()
     cp=u32(0x10c800); evf.write(json.dumps([k,t,(cp-0x10c790)//4,buf,E.mu.reg_read(UC_X86_REG_FPCW)])+'\n'); evf.flush()
     if k%100==0: print('frame',k,'t=%.2f part %d  %.0fs'%(t,(cp-0x10c790)//4,time.time()-t0),flush=True)
     if k in CKK: save_ck('%s/ck%d.pkl'%(CKD,k))
     S['k']+=1
+if REFRC: print('CMP same %d differ %d %s'%(same,len(differ),differ),flush=True)
+if os.environ.get('ENDJS') and S['k']==NF:
+    j=json.load(open(os.environ['ENDJS']+'.json')); m=zlib.decompress(open(os.environ['ENDJS']+'.mem','rb').read()); nd=0; first=[]
+    for a in range(0,len(m),1<<20):
+        g=bytes(E.mu.mem_read(a,min(1<<20,len(m)-a))); r=m[a:a+(1<<20)]
+        if g!=r: d=[i for i in range(len(r)) if g[i]!=r[i]]; nd+=len(d); first+=[hex(a+i) for i in d[:8]]
+    rg=[r for r in ('eax','ecx','edx','ebx','esp','ebp','esi','edi') if E.ireg(r.upper())!=j['regs'][r]&0xffffffff]
+    print('END mem 0..%x differing bytes %d %s regs differing %s fed %s cw %s sp-empty %s'%(len(m),nd,first[:16],rg,S['fed']==j['fed'],E.mu.reg_read(UC_X86_REG_FPCW)==j['cw'],E.mu.reg_read(UC_X86_REG_FPTAG)==0xffff),flush=True)
 print('FRAMES',S['k'],flush=True)
