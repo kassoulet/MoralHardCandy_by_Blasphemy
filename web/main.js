@@ -23,11 +23,10 @@ let parts=[]; try{ const j=await (await fetch('assets/parts.json')).json(); part
 // parts.json = the original's 14-part table at music times (loop schedule). rows.json = every music row as the original's MIDAS plays it
 // (pattern loops included); the parts take their start time and handler rows from it (schedule.js).
 import {partSchedule,partFrames} from './schedule.js';
-// Picture rate: 25 a second, or 50 / 60 with ?fps=50 / ?fps=60 (grid.js; any other value gives 25). SMOOTH = not the default rate.
-import {FT,setRate} from './grid.js';
-const FPS=setRate(+new URLSearchParams(location.search).get('fps')), SMOOTH=FPS!==25;
+// Picture rate: 50 a second (grid.js)
+import {FT,FPS} from './grid.js';
 let ROWS=[]; try{ ROWS=(await (await fetch('assets/rows.json')).json()).rows; }catch(e){}
-if(SMOOTH&&ROWS.length) parts=partFrames(ROWS,parts,FT);
+if(ROWS.length) parts=partFrames(ROWS,parts,FT);
 const sch=i=>partSchedule(ROWS,parts,i), ready=true;
 import {renderPart0,loadPart0,W as PW,H as PH} from './part0.js';
 // the ports' surfaces hold 0xXXRRGGBB; the canvas wants the bytes R, G, B, A (written as one little-endian word)
@@ -105,9 +104,9 @@ function renderPart13(k){ P13.render(k,surf13); toCanvas(surf13,buf13); }
 let lastK2=-1, rcmsg='';
 // part 2 on the frame grid: the target is never cleared by the original (stale pixels in rare dome cracks), so frame k is drawn over frame k-1;
 // after a seek one warm-up frame is drawn first (frames 664-1400 all exact that way, tools/portvsrc.mjs COLD=1)
-// (in the 50 and 60 fps modes up to 3 skipped pictures are not made up for: frame k is then drawn over the last picture shown, as the original does on a slow PC)
+// (up to 3 skipped pictures are not made up for: frame k is then drawn over the last picture shown, as the original does on a slow PC)
 function renderTe2rb(k){
-  if(k!==lastK2+1&&!(SMOOTH&&k>lastK2&&k<=lastK2+4)){ surf2.fill(0); const tp=(k-1)*FT; T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp,0)); }
+  if(k!==lastK2+1&&!(k>lastK2&&k<=lastK2+4)){ surf2.fill(0); const tp=(k-1)*FT; T2.render(tp,surf2); S2.compose(surf2,tp,FX2,S2.state(tp,0)); }
   lastK2=k; const t=k*FT; T2.render(t,surf2); S2.compose(surf2,t,FX2,S2.state(t,0));
   toCanvas(surf2,buf2); }
 // timing hook for tools/ffperf.mjs: ms per frame of the port (render + RGBA conversion, no canvas upload) over frames k0..k1 of one part
@@ -116,17 +115,17 @@ window.mhcParts=()=>parts.map(p=>[p.K0,p.K1]); window.mhcShown=()=>({picture:-1-
 let drawn=0;   // pictures put on the canvas since the page was loaded
 window.mhcTime=(k0,k1)=>{ const fn=RENDER[parts.findIndex(p=>k0>=p.K0&&k1<=p.K1)], t0=performance.now(); let worst=0;
   for(let k=k0;k<=k1;k++){ const a=performance.now(); fn(k); worst=Math.max(worst,performance.now()-a); } shown=-1; return [(performance.now()-t0)/(k1-k0+1),worst]; };
-// At 50 or 60 pictures a second the steps of the audio clock (it moves in blocks of about 10 ms) would drop and double pictures: there the time runs on the browser's
+// The steps of the audio clock (it moves in blocks of about 10 ms) would drop and double pictures, so the time runs on the browser's
 // refresh times and is pulled towards the music by 5 % of the difference per refresh; more than 60 ms apart (seek, hiccup) it jumps to the music.
 let even=null, evenAt=0;
 function steady(ts){
   const m=cur(); if(!playing||!(anc||wallMode)){ even=null; return m; }
   even=even===null||Math.abs(m-even)>0.06?m:even+(ts-evenAt)/1000; even+=(m-even)*0.05; evenAt=ts; return Math.max(tBase,Math.min(dur,even)); }
 function draw(ts){
-  const t=SMOOTH?steady(ts):cur(), k=Math.floor(t/FT+1e-9), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
+  const t=steady(ts), k=Math.floor(t/FT+1e-9), p=parts.find(p=>t>=p.t0&&t<p.t1)||parts[parts.length-1];
   const show=(id,key)=>{ if(shown!==key){ ctx.fillStyle='#000'; ctx.fillRect(0,0,512,384); ctx.putImageData(id,0,64); shown=key; } };
   rcmsg=''; if(!window.portReady&&A0&&T2&&P3&&P4&&P5&&P6&&P7&&P8&&P9&&P10&&P11&&P12&&P13&&P14) window.portReady=true;   // all parts loaded (tools/fftest.mjs waits for it)
-  // part table on the loop schedule: part p shows pictures p.K0..p.K1 of the chosen rate. A late picture is not made up for: the next one drawn is the one due at the music's time.
+  // part table on the loop schedule: part p shows pictures p.K0..p.K1 (schedule.js partFrames). A late picture is not made up for: the next one drawn is the one due at the music's time.
   // After the last part (319.22 s) the demo has exited: its last frame is held while the XM plays on to 324.22 s.
   const LOADED=[A0,T2,P3,P4,P5,P6,P7,P8,P9,P10,P11,P12,P13,P14], q=parts.find(q=>k>=q.K0&&k<=q.K1), end=parts[parts.length-1];
   const pp=q||(end&&k>end.K1?end:null), key=q?-1-k:-1-(end?end.K1:0), img=[id0,id2,id3,id4,id5,id6,id7,id8,id9,id10,id11,id12,id13,id14];

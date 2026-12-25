@@ -2,6 +2,7 @@
 // PART = te2rb (part 2: chained, each frame starts from the previous port frame; the first one from the recompile's frame K0-1) | part0 | part3 (frames 1401-1880) | part4 (1881-2308) | part5 (2310-2824) | part6 (2825-3104) | part7 (3105-3704) | part10 (4145-4623) | part11 (4625-4784) | part12 (4785-5304) | part13 (5305-5624) | part14 (5625-6368)
 // COLD=n (te2rb): every frame is rendered after a seek, i.e. from a black surface with n warm-up frames first (what the player does after a seek)
 import fs from 'fs'; import zlib from 'zlib';
+import { setRate } from '../web/grid.js'; setRate(25);   // the reference frames are drawn 25 a second
 const [dir, part, K0, K1] = [process.argv[2], process.argv[3], +process.argv[4], +process.argv[5]];
 // SHIFT=n: frame k of the port is compared with frame k+n of RCDIR (parts that the player draws at loop-free frame K - shift, web/assets/parts.json)
 const SHIFT = +(process.env.SHIFT || 0), rc = k => new Uint32Array(new Uint8Array(zlib.inflateSync(fs.readFileSync(`${dir}/k${String(k + SHIFT).padStart(5, '0')}.bgrx.z`))).buffer);

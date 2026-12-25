@@ -1,9 +1,9 @@
 // node tools/ffperf.mjs : headless snap Firefox (WebDriver BiDi, same set-up as tools/fftest.mjs) timing of the port inside the player page: every part over its
 // whole frame range, rendered in order through window.mhcTime (web/main.js: render + RGBA conversion, no canvas upload); prints mean and worst ms/frame.
 // performance.now() is coarsened by Firefox (about 1 ms), so the worst values are approximate. Snap Firefox cannot read /tmp: profile in ~/snap/firefox/common.
-// FPS_=50: the page with ?fps=50. PLAY=n: instead of the timing, seek into every part, play n seconds and count the pictures that reach the canvas (real rate, music clock, muted).
+// PLAY=n: instead of the timing, seek into every part, play n seconds and count the pictures that reach the canvas (real rate, music clock, muted).
 import {spawn} from 'child_process';import fs from 'fs';import http from 'http';import path from 'path';import zlib from 'zlib';
-const FPS_=process.env.FPS_, PLAY=process.env.PLAY, os=await import('os');
+const PLAY=process.env.PLAY, os=await import('os');
 const root=new URL('../web',import.meta.url).pathname;
 const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
 const PORT=9800+Math.floor(Math.random()*100), prof=fs.mkdtempSync(process.env.HOME+'/snap/firefox/common/mhc-test-');
@@ -15,7 +15,7 @@ const send=(method,params={})=>new Promise(r=>{pend[++id]=r;ws.send(JSON.stringi
 await send('session.new',{capabilities:{}});await send('session.subscribe',{events:['log.entryAdded']});
 const ctx=(await send('browsingContext.getTree',{})).result.contexts[0].context;
 const ev=async e=>{const r=await send('script.evaluate',{expression:e,target:{context:ctx},awaitPromise:true});return r.result?.result?.value??r;};
-await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.address().port}/index.html${FPS_?'?fps='+FPS_:''}`,wait:'complete'});
+await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.address().port}/index.html`,wait:'complete'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 for(let i=0;i<300&&!(await ev('window.portReady===true'));i++)await wait(500);
 console.log('portReady',await ev('window.portReady===true'));

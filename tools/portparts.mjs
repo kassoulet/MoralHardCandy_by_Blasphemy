@@ -4,7 +4,7 @@ import { setRate, FT } from '../web/grid.js'; import { partSchedule, partFrames 
 const A = new URL('../web/assets/', import.meta.url).pathname;
 const json = n => JSON.parse(fs.readFileSync(A + n + '.json')), bin = n => { const b = new Uint8Array(zlib.inflateSync(fs.readFileSync(A + n + '.bin'))); return b.byteOffset % 4 ? b.slice() : b; };
 export async function portParts(fps) {
-  if (setRate(fps) !== fps) throw new Error('rate ' + fps + ' is not in web/grid.js RATES');
+  setRate(fps);
   const rows = json('rows').rows, table = partFrames(rows, json('parts').parts, FT), sch = i => partSchedule(rows, table, i), render = [];
   globalThis.fetch = async u => new Response(fs.readFileSync(u));
   const { renderPart0, loadPart0 } = await import('../web/part0.js'), A0 = await loadPart0(A + 'part0.bin'), out = new Uint8ClampedArray(512 * 256 * 4);

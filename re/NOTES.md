@@ -519,3 +519,7 @@ Not a wire rounding issue. At t=38.2 the differing pixel (211,194) has no line n
 ### Checks
 - `tools/fftest.mjs RCLOOP 20,40,65,90,110,125,140,165,180,212,220,230,240,250,270,280,300,317,205`: 0 differing pixels at the 19 seeks, default, `FPS_=50` and `FPS_=60` (the last two against the node port, itself equal to the recompile); clock source music, pause holds; `FPS_=37` = the default. While playing from 205 s: 24.8, 49.5, 59.1 pictures/s.
 - Not checked: a real screen, full screen, Chrome, sound by ear, other refresh rates than the 60 Hz headless Firefox uses.
+
+## Session 33 (2026-12-25) - 50 pictures a second, nothing else
+The user's decision: only 50. `web/grid.js` is a constant now, `?fps=` is no longer read; `setRate` is left for the node tools (`tools/portrate.mjs` 25/50/60, `tools/portvsrc.mjs` and `tools/hk_p10lists.mjs` set 25).
+`tools/fftest.mjs [T1,T2,..]` compares the page with the node port at 50 (it took a folder of 25 fps reference frames before); `FPS_` is gone from it and from `ffperf.mjs`.

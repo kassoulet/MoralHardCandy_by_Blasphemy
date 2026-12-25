@@ -3,6 +3,7 @@
 // (web/part10.js: camera, matrices, face items) through web/sbuffer.js. Materials: the port's mesh index is mapped to the original's
 // material pointer on first sight; a second pointer for the same mesh counts as a conflict.
 import fs from 'fs';
+import { setRate } from '../web/grid.js'; setRate(25);   // the reference frames are drawn 25 a second
 const W='/home/gautier/SynologyDrive/code/current/demoports/moralhardcandy-patched/web/';
 const {Part10}=await import(W+'part10.js'); const {insertPolygon,insertVolumePolygon}=await import(W+'sbuffer.js');
 const P=new Part10(JSON.parse(fs.readFileSync(W+'assets/part10.json')));
