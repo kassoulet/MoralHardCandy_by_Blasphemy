@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""p14_export.py OUT.json OUT_FX.bin DUMP.json VDUMP.json - part 14 data for web/part14.js, read from the original's memory at frame 5625 (tools/rchook.mjs on
-0x24530 with the scratch hook hk_st14.mjs, re/NOTES.md Session 28): scrollbg [obj+0x30] (plain 128x128), checkers [obj+0x38] and blogo1 [obj+0x34]
-(run-length sprites decoded into pixels + drawn mask); plus the 256x256 opacity table of row fn 0x82f07 (the same table as te2rb_fx.bin's last 64 KB).
-VDUMP (scratch hook hk_v14.mjs at frame 5625): Box01's rest vertices (the init's copy: x, y, z, |v|, 1/|v|) and the engine's vertex normals
-(vertex record +0x20, made by the scene loader, constant over the part). From boxphere.3ds: Box01's faces and node keys (one key per track).
-FX (zlib): bg dwords | checkers dwords, mask | logo dwords, mask | T | rest float32 x5 per vertex | normals float32 x3 per vertex."""
+"""p14_export.py OUT.json OUT_FX.bin - part 14 data for web/part14.js, from the DAT files only (since Session 31): scrollbg.png [obj+0x30], checkers.png
+[obj+0x38] and blogo1.png [obj+0x34] (sprites: pixels + drawn mask); the 256x256 opacity table of row fn 0x82f07 (the last 64 KB of te2rb_fx.bin);
+Box01 of boxphere.3ds: raw vertices, 0x4160 matrix, keyframer pivot (0xB013: (0, -1.3e-13, 49.999996)), faces, node keys (one key per track).
+web/part14.js derives the engine's rest vertices and vertex normals from them.  FX (zlib): bg dwords | checkers dwords, mask | logo dwords, mask | T."""
 import sys,os,json,base64,zlib
-H=os.path.dirname(os.path.abspath(__file__))
-O=[e for e in json.load(open(sys.argv[3]))['5625'] if e[0]=='O'][0]; I=O[2]; d=base64.b64decode
-fx=d(I['bg']['px'])+d(I['chk']['px'])+d(I['chk']['m'])+d(I['logo']['px'])+d(I['logo']['m'])+zlib.decompress(open(H+'/../web/assets/te2rb_fx.bin','rb').read())[-65536:]
-V=[e for e in json.load(open(sys.argv[4]))['5625'] if e[0]=='O'][0][1]
-import struct
-rest=struct.pack('<%df'%len(V['rest']),*V['rest']); nrm=struct.pack('<%df'%len(V['nrm']),*V['nrm'])
-fx+=rest+nrm
-sys.path.insert(0,H); import m3ds, numpy as np
-o,tr=m3ds.load(H+'/golden/dat/boxphere.3ds'); B=o['Box01']
+H=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,H)
+import m3ds,pngimg,numpy as np
+bg,chk,logo=pngimg.rgb('scrollbg.png'),pngimg.sprite('checkers.png'),pngimg.sprite('blogo1.png')
+fx=bg[2]+chk[2]+logo[2]+zlib.decompress(open(H+'/../web/assets/te2rb_fx.bin','rb').read())[-65536:]
+F=H+'/golden/dat/boxphere.3ds'; o,tr=m3ds.load(F); B=o['Box01']
+b64=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode()
 key=lambda n,c: [float(x) for x in sorted(tr[(45058,n,c)])[0][1]]
-mesh=dict(f=base64.b64encode(np.ascontiguousarray(B['f'].astype(np.uint16)).tobytes()).decode(),rot=key('Box01',45089),pos=key('Box01',45088),scl=key('Box01',45090))
-json.dump(dict(mesh=mesh,nv=len(V['nrm'])//3,bg=[I['bg']['w'],I['bg']['h']],chk=[I['chk']['w'],I['chk']['h']],logo=[I['logo']['w'],I['logo']['h']]),open(sys.argv[1],'w'))
+mesh=dict(v=b64(B['v'].astype(np.float32)),m=[float(x) for x in B['m'].ravel()],pivot=m3ds.pivots(F)['Box01'],f=b64(B['f'].astype(np.uint16)),
+          rot=key('Box01',45089),pos=key('Box01',45088),scl=key('Box01',45090))
+json.dump(dict(mesh=mesh,bg=bg[:2],chk=chk[:2],logo=logo[:2]),open(sys.argv[1],'w'))
 open(sys.argv[2],'wb').write(zlib.compress(fx,9))

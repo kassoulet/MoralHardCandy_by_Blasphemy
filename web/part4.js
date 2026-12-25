@@ -7,7 +7,7 @@
 //   its table is all 0, so its light index does not matter).
 import {hermite,viewMatrix,mm,xform,faceOf,localVertices} from './te2rb.js';
 import {normals,lightIdx} from './part3.js';
-import {flatPoly,addSpan} from './raster.js';
+import {flatPoly,addSpan,gradient} from './raster.js';
 const f=Math.fround;
 const b64=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u.buffer;};
 export const START=75.2, FIRST_FRAME=1881, LAST_FRAME=2308;
@@ -18,12 +18,15 @@ const WORLD=(()=>{const m=mid();m[0]=m[5]=m[10]=f(0.6456044316291809);m[12]=f(-2
 const PROJ=(()=>{const m=mid();m[0]=f(0.6);m[5]=f(1.2);return m;})();   // 0x36250 projection scale of this part's 3D context
 // 0x83417: dst = paddusb((dst >> 1) & 0x7f7f7f7f, (colour >> 1) & 0x7f7f7f7f) (MMX: no carry between bytes, so a plain add per byte)
 export const halveAddSpan = colour => { const c=colour>>>1&0x7f7f7f7f; return (buf,i,n)=>{ for(const e=i+n;i<e;i++) buf[i]=((buf[i]>>>1&0x7f7f7f7f)+c)>>>0; }; };
+// Tube02's colour table by light index, built by the init (0x1de9f..0x1df7e) with the gradient routine 0x43880: black, black -> (255, 160, 0) over 128..227,
+// -> (255, 220, 10) over 228..255; equal to the table read from memory before (256/256 entries, Session 31)
+const TAB02=(()=>{ const p=new Uint32Array(256), c1=[255,160,0]; gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],c1,128,100); gradient(p,c1,[255,220,10],228,28); return p; })();
 export class Part4{
   constructor(d,bg){
     this.cam=d.cam; this.depthK=f(4.096); this.bg=bg;   // depth scale 4096/1000 (bucket order of the original's items matches only with it); bg: RGB 515x258
     const mesh=m=>({v:localVertices(new Float32Array(b64(m.v3)),m.m.map(f)),f:new Uint16Array(b64(m.f))});   // engine vertices from the 3DS ones (load-time route)
     this.t02=mesh(d.tube02); this.t01=mesh(d.tube01); this.n02=normals(this.t02.v,this.t02.f);
-    this.tab02=new Uint32Array(b64(d.tab02));
+    this.tab02=TAB02;
   }
   render(k,surf){
     const t=k*0.04,W=512,H=256,BW=515,bg=this.bg;

@@ -42,3 +42,15 @@ def load(path):
             tracks[(node[0],node[1],cid)]=keys
     objs['__materials__']=mats
     return objs,tracks
+def pivots(path):
+    """keyframer pivot (chunk 0xB013) of each object node: name -> [x, y, z]"""
+    d=open(path,'rb').read(); out={}
+    def walk(o,e,name=None):
+        while o+6<=e:
+            c,n=struct.unpack_from('<HI',d,o)
+            if n<6: break
+            if c==0xB010: name=d[o+6:d.index(b'\0',o+6)].decode('latin1')
+            elif c==0xB013: out[name]=[float(x) for x in struct.unpack_from('<3f',d,o+6)]
+            elif c in (0x4D4D,0xB000,0xB002): walk(o+6,o+n)
+            o+=n
+    walk(0,len(d)); return out

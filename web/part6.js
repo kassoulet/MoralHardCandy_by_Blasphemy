@@ -1,7 +1,7 @@
 // Part 6 (frames 2825-3104, 113.0-124.16 s): 1024 flares on a 3D knot, joined by a curve, over handfun2.png, with a 9x8 grid of ring23 tiles
 // toggled at random on music events. Port of the part's frame function 0x22030, the curve 0x2d1a0 / 0x2ce00 / 0x822e8 and the event handler 0x224a0
 // (x87 at 53 bits, CW 0x127f). Read from the original's memory (re/p6_export.py): the curve's weight/colour tables and hermite basis tables
-// (built at start-up), the rand seed and the tile grid when the part's first row arrives.
+// (built at start-up). The tile grid and the rand seed follow from the program's start time (SRAND below).
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {mm} from './te2rb.js';
 import {stretchBlit,addSat} from './raster.js';
@@ -19,9 +19,16 @@ const trans=(x,y,z)=>{const m=mid();m[12]=x;m[13]=y;m[14]=z;return m;};         
 const satAdd=(p,c)=>{const s=((p&0xfefeff)+c)>>>0,m=s&0x1010100;return (s|((m-(m>>>7))>>>0))>>>0;};
 const MAGIC=6755399441055744;   // 1.5*2^52 (float32 at 0x81068): x + MAGIC, stored as a double, low 32 bits = x rounded to an integer
 const fix=x=>{const v=x+MAGIC; return (v-MAGIC)|0;};
+// The main program (0x1da99) seeds the C library rand with time(NULL) ^ 0x7a69, so the tile pattern here and the snowflakes of part 13 are different at every run of the
+// original. The frames of the reference run have the clock of the emulator: 1997-04-04 15:00:00 = 860166000 s. No rand call happens before this part.
+export const SRAND=(860166000^0x7a69)>>>0;
+// rand 0x432d8 (Watcom): seed = seed*0x41c64e6d + 0x3039, result = bits 16..30
+export const nextSeed=s=>(Math.imul(s,0x41c64e6d)+0x3039)>>>0;
+// start call (0x21ffe..0x2201f): column by column, tile on when rand() > 0x3fff; returns the grid (8 rows of 9) and the seed after it
+export function startGrid(){ let s=SRAND; const g=Array(72).fill(0); for(let c=0;c<9;c++) for(let r=0;r<8;r++){ s=nextSeed(s); g[r*9+c]=(s>>>16&0x7fff)>0x3fff?1:0; } return [g,s]; }
 export class Part6{
   constructor(d,fx){
-    this.lo=b64(d.lo); this.basis=d.basis; this.seed=d.seed>>>0; this.grid0=d.grid.split('').map(Number); this.rows=d.rows;
+    this.lo=b64(d.lo); this.basis=d.basis; this.rows=d.rows; [this.grid0,this.seed]=startGrid();
     let o=0; const cut=n=>fx.subarray(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).slice().buffer);
     this.flare={w:41,h:43,pitch:41,d:new Uint32Array(cut(41*43*4).slice().buffer)};

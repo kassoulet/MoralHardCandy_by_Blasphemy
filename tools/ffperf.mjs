@@ -5,6 +5,7 @@ import {spawn} from 'child_process';import fs from 'fs';import http from 'http';
 const root=new URL('../web',import.meta.url).pathname;
 const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
 const PORT=9800+Math.floor(Math.random()*100), prof=fs.mkdtempSync(process.env.HOME+'/snap/firefox/common/mhc-test-');
+fs.writeFileSync(prof+'/user.js','user_pref("media.volume_scale", "0.0");\n');   // muted
 const ff=spawn('firefox',['--headless','--remote-debugging-port='+PORT,'--profile',prof,'--no-remote'],{stdio:['ignore','ignore','pipe']});
 let ws=null;for(let i=0;i<60&&!ws;i++){await new Promise(r=>setTimeout(r,1000));try{const w=new WebSocket(`ws://127.0.0.1:${PORT}/session`);await new Promise((r,j)=>{w.onopen=r;w.onerror=j;});ws=w;}catch(e){}}
 let id=0;const pend={};ws.onmessage=m=>{const d=JSON.parse(m.data);if(d.id&&pend[d.id])pend[d.id](d);else if(d.method==='log.entryAdded')console.log('LOG',d.params.level,(d.params.text||'').slice(0,200));};

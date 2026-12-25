@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""p4_export.py OUT.json XFORM_DUMP.json ITEMS_DUMP.json - part 4 (ringe.3ds) scene data for web/part4.js: Camera01 position/target keys (frame, value in engine axes (x,z,y),
+"""p4_export.py OUT.json - part 4 (ringe.3ds) scene data for web/part4.js: Camera01 position/target keys (frame, value in engine axes (x,z,y),
 in/out tangents derived by x87tang from the 3DS keys: identical to the engine's key structs at frame 1881, 84 + 66 components). Roll: one key, 0."""
 import sys,os,json,numpy as np
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
@@ -22,7 +22,5 @@ import zlib
 from PIL import Image
 im=np.array(Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'golden/dat/y-files.png')).convert('RGB'),np.uint8)   # 515x258
 open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])),'part4_bg.bin'),'wb').write(zlib.compress(im.tobytes(),9))
-# colour table of Tube02's material (256 x 0xRRGGBB by light index), read from the original's memory at frame 1881 (material +0xc;
-# builder not traced). Tube01's table is all 0.
-TB=json.load(open(sys.argv[3]))['tables']; tab02=np.array(TB[str(0x4450778)],np.uint32); assert not any(TB[str(0x4450b88)])
-json.dump(dict(cam=cam,tab02=b64(tab02),tube02=raw('Tube02'),tube01=raw('Tube01')),open(sys.argv[1],'w'),separators=(',',':'))
+# Tube02's colour table is computed by web/part4.js (the init's gradients); Tube01's table is all 0.
+json.dump(dict(cam=cam,tube02=raw('Tube02'),tube01=raw('Tube01')),open(sys.argv[1],'w'),separators=(',',':'))

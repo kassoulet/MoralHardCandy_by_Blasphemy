@@ -5,7 +5,7 @@
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
 import {stretchBlit,addSat} from './raster.js';
-import {Part6} from './part6.js';
+import {Part6,startGrid,nextSeed} from './part6.js';
 import {blit} from './part7.js';
 const f=Math.fround;
 // loop-free schedule by default (re/golden/rows.json); new Part13(d,fx,sched) with sched = schedule.js partSchedule(...) runs it on another one (Session 30)
@@ -32,11 +32,11 @@ function handlerState(rows,t){
     if(pos===0x2a10||pos===0x2b10){ v.f30=f(-0.6); v.f34=4; v.f2c=f(time); } }
   return v; }
 // snowflakes: 70 records (time, x, y0, speed, sprite) seeded by the start call 0x20060 with the C library rand (Watcom LCG, as part 6) from the
-// seed it finds then (read from memory by a hook: 3383441457) and the part's start time (the object's double 212.14000000000001, the music
+// seed it finds then (part 6's 72 + 2*112 calls after the clock-dependent srand; no other call in between: 3383441457 as read from memory) and the part's start time (the object's double 212.14000000000001, the music
 // row time; the literal 212.14 gives off-by-one y on later frames): sprite = snefnug[rand%4] (heights 48, 78, 64, 100), x = rand%200 + rand%100 - 100,
 // y0 = rand%(h + 256) - h, speed = f(rand%140 + 20). Each frame (0x209c2): y = trunc((t - time)*speed + y0); y > 256 -> respawn at time t
 // (sprite, x as above, y0 = -h - rand%24, speed) and not drawn, else drawn at (x, y) with 0x31030 (opacity 1)
-const SEED=3383441457, SNOW_H=[48,78,64,100];
+const SEED=(()=>{ let s=startGrid()[1]; for(let i=0;i<2*112;i++) s=nextSeed(s); return s; })(), SNOW_H=[48,78,64,100];
 export function snowflakes(k){
   let s=SEED>>>0; const rnd=()=>{s=(Math.imul(s,0x41c64e6d)+0x3039)>>>0;return (s>>>16)&0x7fff;}, fl=[];
   for(let i=0;i<70;i++){ const sp=rnd()%4, a=rnd()%200, b=rnd()%100, h=SNOW_H[sp], y0=rnd()%(h+256)-h; fl.push({T:P13_START,sp,x:b+a-100,y0,v:f(rnd()%140+20)}); }

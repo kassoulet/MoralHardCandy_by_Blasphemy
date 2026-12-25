@@ -111,8 +111,8 @@ export class Te2rb{
 }
 const p=(P,i)=>P[i].c[2];
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};   // round half to even (np.rint)
-// Tube03 node matrix: axis permutation + node position; W[0] is not 0 but -5.0065154e-8, the float noise of the engine's rotation (read from the original
-// through the recompile, tools/rchook.mjs on 0x3aa50: invisible at 24-bit precision, it moves the third column by 2 ulp at the real 53-bit precision)
+// Tube03 node matrix: axis permutation + node position; W[0] is not 0 but -5.0065154e-8, the float noise of the engine's rotation: what part7.js nodeMatrix gives
+// for Tube03's 3DS rotation key (90 degrees about z), all 16 entries equal (Session 31). It moves the third column by 2 ulp at the real 53-bit precision.
 export function worldTube(t){const W=new Float32Array(16);W[0]=-5.0065153800460394e-8;W[2]=-1;W[5]=1;W[8]=1;W[12]=t[0];W[13]=0;W[14]=t[1];W[15]=1;return W;}
 function code(c){const [x,y,z]=c,nz=-z;let b=0;if(nz>x)b|=1;if(x>z)b|=2;if(nz>y)b|=4;if(y>z)b|=8;return b;}
 // 0x329a0: new vertex t*B + (1-t)*A, t a double: products and sums stored as float32, t and 1-t rounded to float32 first

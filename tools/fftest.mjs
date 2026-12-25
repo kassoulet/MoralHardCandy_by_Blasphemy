@@ -1,5 +1,5 @@
-// node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the player: seek to each T, wait for the frame,
-// compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output), or GOLD/kNNNNN.bgrx.z (tools/rcframes.mjs output). Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
+// [URL_=https://..] node tools/fftest.mjs GOLD [T1,T2,..] : Firefox (headless, WebDriver BiDi, no driver needed) test of the player: seek to each T, wait for the frame,
+// compare the canvas with GOLD/frames.zl frame floor(T/0.04) (re/gold.py output), or GOLD/kNNNNN.bgrx.z (tools/rcframes.mjs output). URL_ = test that page instead of the local web/. Snap Firefox cannot read /tmp: the throwaway profile goes in ~/snap/firefox/common.
 import {spawn} from 'child_process';import fs from 'fs';import http from 'http';import path from 'path';import zlib from 'zlib';
 const root=new URL('../web',import.meta.url).pathname;
 const srv=http.createServer((q,r)=>{let p=path.join(root,decodeURIComponent(q.url.split('?')[0]));if(p.endsWith('/'))p+='index.html';fs.readFile(p,(e,d)=>{if(e){r.writeHead(404);r.end();return;}const m={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.json':'application/json','.wasm':'application/wasm'};r.writeHead(200,{'content-type':m[path.extname(p)]||'application/octet-stream'});r.end(q.method==='HEAD'?undefined:d);});}).listen(0);
@@ -12,7 +12,7 @@ const send=(method,params={})=>new Promise(r=>{pend[++id]=r;ws.send(JSON.stringi
 await send('session.new',{capabilities:{}});await send('session.subscribe',{events:['log.entryAdded']});
 const ctx=(await send('browsingContext.getTree',{})).result.contexts[0].context;
 const ev=async e=>{const r=await send('script.evaluate',{expression:e,target:{context:ctx},awaitPromise:true});return r.result?.result?.value??r;};
-await send('browsingContext.navigate',{context:ctx,url:`http://localhost:${srv.address().port}/index.html`,wait:'complete'});
+await send('browsingContext.navigate',{context:ctx,url:process.env.URL_||`http://localhost:${srv.address().port}/index.html`,wait:'complete'});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 for(let i=0;i<300&&!(await ev('window.portReady===true'));i++)await wait(500);
 console.log('portReady',await ev('window.portReady===true'));

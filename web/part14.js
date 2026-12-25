@@ -1,9 +1,9 @@
 // Part 14 (part object 13, vtable 0x106cd4: init 0x24100, start 0x24500, render 0x24530; frames 5625-6368, t >= 224.94 s): scrollbg, checkers,
-// blogo1, boxphere.3ds. NOT IN THE PLAYER YET (re/NOTES.md Session 28): ported and checked so far: the 2D background layer.
+// blogo1, boxphere.3ds.
 import {stretchBlit} from './raster.js';
 import {mm,xf315} from './te2rb.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {xform,faceOf} from './te2rb.js';
+import {xform,faceOf,localVertices} from './te2rb.js';
 import {flatPoly,halfAddSpan} from './raster.js';
 import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
@@ -41,9 +41,18 @@ export function bones(T){ const Tf=f(T), out=[], o=new Float64Array(3);
   for(let i=0;i<10;i++){ const a=BONE[i]*(Tf*0.01)+i*1.3962634015954636, b=xsin((1+i*0.0904)*(Tf*0.0231)+i)*0.4;
     xf315(-1,0,0,mm(rz(b),ry(a)),o,0); out.push(f(o[0]),f(o[1]),f(o[2])); }
   return out; }
+// engine vertex normals (0x34150 with flag 2, scene loader): the cross products of the faces' edges, not normalised (so weighted by face area),
+// added up per vertex in face order as float32, then divided by the float32 length
+export function vertexNormals(V,F){ const N=new Float32Array(V.length);
+  for(let k=0;k<F.length;k+=3){ const a=3*F[k],b=3*F[k+1],c=3*F[k+2];
+    const ux=f(V[b]-V[a]),uy=f(V[b+1]-V[a+1]),uz=f(V[b+2]-V[a+2]), vx=f(V[c]-V[a]),vy=f(V[c+1]-V[a+1]),vz=f(V[c+2]-V[a+2]);
+    const x=f(vy*uz-vz*uy), y=f(vz*ux-vx*uz), z=f(vx*uy-vy*ux);
+    for(const q of [a,b,c]){ N[q]+=x; N[q+1]+=y; N[q+2]+=z; } }
+  for(let q=0;q<N.length;q+=3){ const l=f(Math.sqrt((N[q+1]*N[q+1]+N[q]*N[q])+N[q+2]*N[q+2])); if(l>0){ const r=1/l; for(let c=0;c<3;c++) N[q+c]*=r; } }
+  return N; }
 // vertex bend (0x24c6e..0x24d88): p = rest; for each bone c: w = (n.c*0.5 + 0.5)^32 (n = the engine's vertex normal), s = w*100, p += f(s*c) (float32 adds)
 export function deform(rest,nrm,B,out){
-  for(let j=0;j<nrm.length/3;j++){ let x=rest[5*j],y=rest[5*j+1],z=rest[5*j+2]; const nx=nrm[3*j],ny=nrm[3*j+1],nz=nrm[3*j+2];
+  for(let j=0;j<nrm.length/3;j++){ let x=rest[3*j],y=rest[3*j+1],z=rest[3*j+2]; const nx=nrm[3*j],ny=nrm[3*j+1],nz=nrm[3*j+2];
     for(let c=0;c<10;c++){ const vx=B[3*c],vy=B[3*c+1],vz=B[3*c+2]; let w=((ny*vy+nx*vx)+nz*vz)*0.5+0.5; w*=w; w*=w; w*=w; w*=w; w*=w; const s=w*100;
       x=f(x+f(s*vx)); y=f(y+f(s*vy)); z=f(z+f(s*vz)); }
     out[3*j]=x; out[3*j+1]=y; out[3*j+2]=z; }
@@ -54,15 +63,15 @@ export function deform(rest,nrm,B,out){
 const TABLE=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[255,80,10],[0,0,0],0,128); gradient(p,[0,0,0],[255,90,10],128,100);
   gradient(p,[255,90,0],[255,130,20],228,28); return p; })();
 export class Part14{
-  // d, fx: re/p14_export.py (images read from the original's memory at frame 5625; T = the 256x256 opacity table of row fn 0x82f07)
+  // d, fx: re/p14_export.py (the PNGs of CANDY.DAT; T = the 256x256 opacity table of row fn 0x82f07)
   constructor(d,fx,sched){ if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; ROWS14=sched.rows; } if(!d) return;
     let o=0; const cut=n=>fx.slice(o,o+=n), u32=n=>new Uint32Array(cut(4*n).buffer);
     const [bw,bh]=d.bg; this.bg={w:bw,h:bh,pitch:bw,d:u32(bw*bh)};
     const spr=([w,h])=>{ const q={w,h,d:u32(w*h)}; q.m=cut(w*h); return q; }; this.chk=spr(d.chk); this.logo_=spr(d.logo); this.T_=cut(65536);
-    const nv=d.nv; const M=d.mesh; this.faces=new Uint16Array(b64(M.f)); this.node=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)); this.table=TABLE;
-    this._rest3=new Float32Array(3*nv); this.rest=new Float32Array(cut(20*nv).buffer); this.nrm=new Float32Array(cut(12*nv).buffer);
-    for(let j=0;j<nv;j++) for(let c=0;c<3;c++) this._rest3[3*j+c]=this.rest[5*j+c];
-    const R=Float32Array.from(this.node); R[12]=R[13]=R[14]=0; this.restN=xform(normals(this._rest3,this.faces),normCols(R)); }
+    const M=d.mesh; this.faces=new Uint16Array(b64(M.f)); this.node=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)); this.table=TABLE;
+    // Box01's rest vertices (3DS vertices, mesh matrix, keyframer pivot) and vertex normals: equal to the ones read from memory before (Session 31)
+    this.rest=localVertices(new Float32Array(b64(M.v)),M.m.map(f),M.pivot.map(f)); this.nrm=vertexNormals(this.rest,this.faces);
+    const R=Float32Array.from(this.node); R[12]=R[13]=R[14]=0; this.restN=xform(normals(this.rest,this.faces),normCols(R)); }
   // render time in frames: T = (t - start)*25 (double, object +8 = 224.94)
   T(k){ return (k*0.04-START)*25; }
   // camera (0x24e1c..0x24f21): view = rz(f(T*0.01)) * ry(f(sin(T*0.0081)*0.6)) * rx(f(cos(T*0.0061)*0.6)) * T(0, 0, T*0.1 + 250)

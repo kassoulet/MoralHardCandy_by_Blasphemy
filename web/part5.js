@@ -3,7 +3,8 @@
 // Port of the part's frame function 0x1ebc0 and its music-event handler 0x1f0e0 (x87 at 53 bits, CW 0x127f: doubles, float32 at the original's stores).
 import {gradient} from './raster.js';
 import {sin as xsin,cos as xcos} from './libm.mjs';
-import {mm,xform,faceOf} from './te2rb.js';
+import {mm,xform,faceOf,localVertices} from './te2rb.js';
+import {nodeMatrix} from './part7.js';
 import {normals,lightIdx} from './part3.js';
 import {flatPoly,halfAddSpan} from './raster.js';
 import {sprite} from './te2rbfx.js';
@@ -17,12 +18,7 @@ const ry=a=>{const [s,c]=sc(f(a)),m=mid();m[0]=c;m[2]=-s;m[8]=s;m[10]=c;return m
 const trans=(x,y,z)=>{const m=mid();m[12]=x;m[13]=y;m[14]=z;return m;};              // 0x3ad80
 function normCols(M){const S=mid(); for(let j=0;j<3;j++) S[5*j]=f(1/Math.sqrt((M[4+j]*M[4+j]+M[j]*M[j])+M[8+j]*M[8+j])); return mm(M,S);}
 const PROJ=(()=>{const m=mid();m[0]=f(1.1);m[5]=f(2.2);return m;})();   // 0x36250 projection scale of this part's 3D context
-// Box05 node matrix: the 3DS key rotation as the engine builds it (float noise -5.0065e-8 / 8.4294e-8 / 1.5e-15 read from the original's memory
-// through a hook on 0x3aa50 at frame 2310; derivation not traced), then the node position (42, 0, 0)
-const WORLD=new Float32Array([-5.0065153800460394e-08,0,1,0,8.429370268459024e-08,1,1.471582103000418e-15,0,-1,8.429370268459024e-08,-1.7763568394002505e-15,0,42,0,0,1]);
 const DEPTHK=f(4096/200);   // depth scale of this part (item order identical to the original at frames 2310-2311 only with 4096/200)
-const NWORLD=(()=>{   // normCols of the node matrix without its translation (the matrix 0x347e0 normalises holds none)
-  const m=normCols(WORLD);m[12]=m[13]=m[14]=0;return m;})();
 // 0x43fca: Watcom pow(x, y) (x87 fyl2x/f2xm1/fscale); here x = 0.5, so 2^-y
 const pow05=y=>Math.pow(2,-y);
 // music events (0x1f0e0): code = order<<8 | row; time = the row's time (double), stored as float32 in +0x24 / +0x34
@@ -39,8 +35,11 @@ function applyEvent(s,code,time){
 const MAT=(()=>{ const p=new Uint32Array(256); gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],[12,60,155],128,100); gradient(p,[12,60,155],[60,120,200],228,28); return p; })();
 export class Part5{
   constructor(d,fx,sched){
-    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=MAT; this.ev=d.ev; if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.ev=sched.rows; }   // another music schedule (schedule.js, Session 30)
-      // (part5.json still carries the dumped table, unused: equal to MAT)
+    // Box05: engine-space vertices (3DS vertices, mesh matrix, keyframer pivot) and node matrix (3DS keys), both equal to the ones read from memory before
+    const M=d.mesh; this.src=localVertices(new Float32Array(b64(M.v)),M.m.map(f),M.pivot.map(f)); this.F=new Uint16Array(b64(M.f));
+    this.world=nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f));
+    this.nworld=normCols(this.world); this.nworld[12]=this.nworld[13]=this.nworld[14]=0;   // the matrix 0x347e0 normalises holds no translation
+    this.mat=MAT; this.ev=d.ev; if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.ev=sched.rows; }   // another music schedule (schedule.js, Session 30)
     let o=0; const cut=n=>fx.subarray(o,o+=n);
     this.bg=new Uint32Array(cut(W*H*4).slice().buffer);
     const r=cut(107*16*4),sd=new Uint32Array(107*16); for(let i=0;i<sd.length;i++) sd[i]=((255-r[4*i+3])<<24|r[4*i]<<16|r[4*i+1]<<8|r[4*i+2])>>>0;
@@ -72,8 +71,8 @@ export class Part5{
   }
   faces(k){
     const fr=this.frame(k),F=this.F,q=[];
-    // light 0x347e0: face normals (0x34150) turned by normCols of the object's node rotation (NWORLD), dotted with L
-    const I=lightIdx(xform(normals(fr.V,F),NWORLD),fr.L), C=xform(fr.V,mm(WORLD,mm(fr.cam,PROJ)));
+    // light 0x347e0: face normals (0x34150) turned by normCols of the object's node rotation (nworld), dotted with L
+    const I=lightIdx(xform(normals(fr.V,F),this.nworld),fr.L), C=xform(fr.V,mm(this.world,mm(fr.cam,PROJ)));
     for(let i=0;i<F.length/3;i++){
       const P=[0,1,2].map(j=>{const a=F[3*i+j];return {c:[C[3*a],C[3*a+1],C[3*a+2]],uv:null,fl:0};});
       const r=faceOf(P,false,0,DEPTHK); if(r&&r.idx>=0&&r.idx<4096)q.push({idx:r.idx,n:i,vs:r.vs,li:I[i]});

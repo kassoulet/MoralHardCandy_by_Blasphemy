@@ -72,7 +72,7 @@ export class Part7{
   constructor(d,fx){
     const bg=fx; let o=512*256*3; this.spr={}; for(const s of d.sprites||[]){ const n=s.w*s.h; this.spr[s.off]={w:s.w,h:s.h,d:new Uint32Array(fx.slice(o,o+4*n).buffer),m:fx.slice(o+4*n,o+5*n)}; o+=5*n; }
     this.ramp=new Uint32Array(256); for(let i=0;i<256;i++){const r=Math.min(255,Math.trunc(f(0.35)*i)),g=Math.min(255,Math.trunc(f(0.19)*i)),b=Math.min(255,Math.trunc(f(0.041)*i)); this.ramp[i]=((r<<16|g<<8|b)&0xfefeff)>>>0;}   // 0x2fe70(0.35, 0.19, 0.041)
-    this.cams=d.cams; this.bg=bg; this.tables=TABLES;   // (part7.json still carries the dumped tables, unused: equal to TABLES)
+    this.cams=d.cams; this.bg=bg; this.tables=TABLES;   // the init's gradients
     this.meshes=(d.meshes||[]).map(M=>prepare({name:M.name,local:localVertices(new Float32Array(b64(M.v)),M.m.map(f)),node:M.rot?nodeMatrix(M.rot.map(f),M.pos.map(f),M.scl.map(f)):null,f:new Uint16Array(b64(M.f)),ff:new Uint8Array(b64(M.ff)),mat:new Uint8Array(b64(M.mat)),table:M.table})); }
   camera(t){ return t>=ROW_CAM3?'Camera03':t>=ROW_CAM2?'Camera02':'Camera01'; }
   // per mesh: world (spin * node, 0x32390) * (view * projection), the matrix 0x31690 transforms its local vertices with

@@ -84,7 +84,7 @@ export function lightIdx(N,L){
   return o;
 }
 // ---- rendering (0x36250 pass on the part-2 engine, then the layers 0x2af00 draws on top)
-import {flatPoly,halfAddSpan} from './raster.js';
+import {flatPoly,halfAddSpan,gradient} from './raster.js';
 import {xform,faceOf} from './te2rb.js';
 import {sprite} from './te2rbfx.js';
 const DEPTHK=Math.fround(4096/500);   // ctx+0x38 while part 3 runs (part 2: 4096/88000), read from the emulator
@@ -99,9 +99,12 @@ export function parseFx(b){   // b: inflated bytes of part3_fx.bin: biku2 (B,G,R
 const addB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.min(255,(d>>>k&255)+(s>>>k&255))<<k;return r>>>0;};   // 0x8306f paddusb
 const subB=(d,s)=>{let r=0;for(let k=0;k<32;k+=8)r|=Math.max(0,(d>>>k&255)-(s>>>k&255))<<k;return r>>>0;};  // 0x830e2 psubusb
 const rint=x=>{const r=Math.round(x);return (r-x===0.5&&r%2!==0)?r-1:r;};
+// material colour table by light index, built by the init (0x2aa20..0x2ab53) with the gradient routine 0x43880: black, black -> (50, 80, 120) over 113..176,
+// -> (155, 235, 255) over 177..245, that colour up to 255; equal to the table read from memory before (256/256 entries, Session 31)
+export const MAT=(()=>{ const p=new Uint32Array(256), c1=[50,80,120], c2=[155,235,255]; gradient(p,[0,0,0],[0,0,0],0,256); gradient(p,[0,0,0],c1,113,64); gradient(p,c1,c2,177,69); gradient(p,c2,c2,246,10); return p; })();
 export class Part3{
   constructor(d,fx,sched){
-    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=new Uint32Array(b64(d.mat));
+    this.src=new Float32Array(b64(d.v)); this.F=new Uint16Array(b64(d.f)); this.mat=MAT;
     this.ev=d.ev; this.fx=fx; this.cs=null;
     if(sched){ START=sched.start; FIRST_FRAME=sched.first; LAST_FRAME=sched.last; this.ev=sched.rows; }   // another music schedule (schedule.js, Session 30)
   }
