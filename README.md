@@ -1,5 +1,16 @@
 # moral hard candy (Blasphemy, Summer Encounter 1999) - web port (readable JS port of all 14 parts)
 
+<!-- screenshots -->
+<p align="center">
+<a href="https://kassoulet.github.io/MoralHardCandy_by_Blasphemy/"><img src="figures/screenshots/1.webp" width="24%" alt="Screenshot 1"></a>
+<a href="https://kassoulet.github.io/MoralHardCandy_by_Blasphemy/"><img src="figures/screenshots/2.webp" width="24%" alt="Screenshot 2"></a>
+<a href="https://kassoulet.github.io/MoralHardCandy_by_Blasphemy/"><img src="figures/screenshots/3.webp" width="24%" alt="Screenshot 3"></a>
+<a href="https://kassoulet.github.io/MoralHardCandy_by_Blasphemy/"><img src="figures/screenshots/4.webp" width="24%" alt="Screenshot 4"></a>
+</p>
+
+Pictures of the web port. [Play it in the browser](https://kassoulet.github.io/MoralHardCandy_by_Blasphemy/).
+<!-- /screenshots -->
+
 > **Cut over (Session 28, 2026-12-19):** the player runs only the readable JavaScript port (one module per part), bit-exact on every frame 0-6368 of our 25 fps grid (the original has no fixed frame rate, see Sync note) on the loop-free music schedule. **Session 30 (2026-12-20):** the original plays the XM's pattern loops, so the player now follows the loop schedule (part starts on their music, 0-319.22 s); on it the port is exact on all 7,981 frames (0-7980) vs the recompile fed the loop rows, see the sync paragraph below. The whole-program static recompile (a *mechanical translation*, one JS line per x86 instruction) is no longer shipped: it stays offline (`re/rc/`, built player copy in `re/oracle/recompile/`) as the reference the port is diffed against (`grep -rE 'gen.mjs|x86rt' web/` is empty).
 
 Original: `CANDYD.EXE` (DOS) / `CANDYW.EXE` (Windows), `CANDY.DAT`, `7KINGSI2.XM` (patched release: see `PATCH.TXT`). Canonical for the RE: the DOS build (PMODE/W, Watcom C++, MIDAS, VESA, PIT clock).
