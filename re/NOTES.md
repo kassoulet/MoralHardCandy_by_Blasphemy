@@ -523,3 +523,7 @@ Not a wire rounding issue. At t=38.2 the differing pixel (211,194) has no line n
 ## Session 33 (2026-12-25) - 50 pictures a second, nothing else
 The user's decision: only 50. `web/grid.js` is a constant now, `?fps=` is no longer read; `setRate` is left for the node tools (`tools/portrate.mjs` 25/50/60, `tools/portvsrc.mjs` and `tools/hk_p10lists.mjs` set 25).
 `tools/fftest.mjs [T1,T2,..]` compares the page with the node port at 50 (it took a folder of 25 fps reference frames before); `FPS_` is gone from it and from `ffperf.mjs`.
+
+## Audit of the timer model (2026-12-27)
+Order at start-up: video mode set (0x1da0f..0x1da40), then 0x2c060 -> 0x47cbc (refresh in timer counts -> [0x112a68]), later 0x2c0a0 starts the timer with that period, one tick per retrace. Clock 0x2c230: ms = 1000 * ticks / (1193181 / [0x112a68]), integer: 1193181 / 19903 = 59 at 59.94 Hz (clock 1.6 % fast), 70 at 70.086 Hz (0.1 % fast).
+0x47cbc run alone in Unicorn with a correct 8254 (mode 3 falls by two, latch low byte first): 17022 and 19903 counts. `emucore.py` gives one byte that falls by 37 per port read, so there the measurement fails and the default 17045 (70.0 Hz) is used. Port unchanged: its clock is real time, the music libopenmpt's.
