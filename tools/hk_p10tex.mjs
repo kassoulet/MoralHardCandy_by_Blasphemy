@@ -2,7 +2,7 @@
 // textures of part 10 by port mesh index: at each 0x3d520 entry, port lists vs original lists give mesh index -> material pointer;
 // dump material +0xc (mask), image (+0x18: w, h, pixels +0x10) as 256*h dwords (the drawer's stride) at first sight; recheck every 40 frames
 import fs from 'fs';
-const W='/home/gautier/SynologyDrive/code/current/demoports/moralhardcandy-patched/web/';
+const W='/home/gautier/SynologyDrive/code/current/demoports/_done/moralhardcandy-patched/web/';
 const {Part10}=await import(W+'part10.js'); const {insertPolygon,insertVolumePolygon}=await import(W+'sbuffer.js');
 const P=new Part10(JSON.parse(fs.readFileSync(W+'assets/part10.json')));
 export const fns=[0x3d520];
