@@ -31,6 +31,7 @@ Two things give the demo its look. First, almost every part is a **3DS scene pla
 
 ## How the port stands (what is exact, what is not)
 Current numbers are in the README's exactness table; in short (2026-12-19, Session 28, cut over):
+* Since 2026-12-25 the player shows 50 pictures a second: all 15,961 equal the reference at that rate (README). The numbers below are from the 25 a second before that.
 * The player runs only the readable JavaScript port, one module per part (`web/part0.js` ... `web/part14.js`, shared rasterizers in `web/raster.js`). Every frame 0-6368 of the 25 fps grid is bit-exact against the reference: 6369/6369 (`tools/portvsrc.mjs`, per part over its full range).
 * The reference is a static recompile of the whole program, itself bit-exact against the original under emulation on all 6369 frames (real x87 control word 0x127f). It is no longer shipped: it stays offline (`re/rc/`, `re/oracle/recompile/`) to diff the port against and to read intermediate values with hooks.
 * Not everything is derived from the files: some parts still use tables and images read from the original's memory (three backgrounds decoded by the demo's own JPEG code, part 10's textures, part 12's font, the curve tables of parts 6 and 13), and a few values are observed by hook rather than transcribed. The README lists them part by part.
